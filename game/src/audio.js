@@ -3,6 +3,7 @@
 // A quiet bass pulse runs under play; M toggles mute.
 export function createAudio() {
   let context = null;
+  let unlocked = false;
   let master = null;
   let muted = false;
   let musicTimer = null;
@@ -23,7 +24,7 @@ export function createAudio() {
   }
 
   function tone(freq, duration, type, volume, slideTo) {
-    if (!ensure() || muted) return;
+    if (!unlocked || muted || !ensure()) return;
     const now = context.currentTime;
     const osc = context.createOscillator();
     const gain = context.createGain();
@@ -39,7 +40,7 @@ export function createAudio() {
   }
 
   function noise(duration, volume, filterFreq) {
-    if (!ensure() || muted) return;
+    if (!unlocked || muted || !ensure()) return;
     const now = context.currentTime;
     const length = Math.max(1, Math.floor(context.sampleRate * duration));
     const buffer = context.createBuffer(1, length, context.sampleRate);
@@ -64,6 +65,7 @@ export function createAudio() {
   return {
     /** Call from any user gesture so the browser lets audio start. */
     unlock() {
+      unlocked = true;
       if (ensure() && context.state === 'suspended') context.resume();
     },
     toggleMute() {
@@ -92,6 +94,11 @@ export function createAudio() {
       tone(523, 0.09, 'sine', 0.25);
       setTimeout(() => tone(659, 0.09, 'sine', 0.25), 70);
       setTimeout(() => tone(784, 0.16, 'sine', 0.25), 140);
+    },
+    riftBreak() {
+      noise(0.35, 0.2, 2800);
+      tone(110, 0.7, 'sawtooth', 0.14, 880);
+      tone(440, 0.9, 'sine', 0.18, 110);
     },
     bomb() {
       noise(0.7, 0.6, 500);

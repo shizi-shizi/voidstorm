@@ -32,7 +32,7 @@ export function createInput(canvas) {
     else if (UP.has(event.code)) up = true;
     else if (DOWN.has(event.code)) down = true;
     else if (CONFIRM.has(event.code)) {
-      if (!event.repeat) actions |= ACTION_CONFIRM;
+      if (!event.repeat) actions |= ACTION_CONFIRM | ACTION_BOMB;
     } else if (PAUSE.has(event.code)) {
       if (!event.repeat) actions |= ACTION_PAUSE;
     } else if (BOMB.has(event.code)) {
@@ -40,6 +40,7 @@ export function createInput(canvas) {
     } else if (MUTE.has(event.code)) {
       if (!event.repeat) actions |= ACTION_MUTE;
     } else return;
+    if (LEFT.has(event.code)||RIGHT.has(event.code)||UP.has(event.code)||DOWN.has(event.code)) pointerActive = false;
     event.preventDefault();
   });
   window.addEventListener('keyup', (event) => {
@@ -65,7 +66,7 @@ export function createInput(canvas) {
     const rect = canvas.getBoundingClientRect();
     pointer = { x: event.clientX - rect.left, y: event.clientY - rect.top };
     pointerActive = true;
-    actions |= ACTION_BOMB;
+    actions |= ACTION_CONFIRM | ACTION_BOMB;
   });
 
   return {

@@ -3,7 +3,7 @@
 // renderer paints what is there. The game moves between four screens:
 // title, play, paused and game over.
 //
-// ?seed=N fixes the random pattern. ?shot=start|play|power|end (with &seed=N)
+// ?seed=N fixes the random pattern. ?shot=start|play|power|core|end (with &seed=N)
 // stages that scene instead of running the loop, paints it twice and sets
 // window.__shotReady for a screenshot.
 import { BEST_KEY, FIELD, LIVES, STEP } from './config.js';
@@ -51,7 +51,7 @@ function runShot(name) {
     renderer.draw(world.state, scene.screen, scene.best);
     painted += 1;
     if (painted < 2) requestAnimationFrame(paint);
-    else window.__shotReady = true;
+    else { window.__shotInfo = {wave:world.state.wave,score:world.state.score,lives:world.state.lives,phase:world.state.rift?.phase,storm:world.state.stormTime,enemies:world.state.enemies.length,bullets:world.state.bullets.length,time:world.state.time}; window.__shotReady = true; }
   }
   requestAnimationFrame(paint);
 }

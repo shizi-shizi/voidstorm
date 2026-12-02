@@ -1,139 +1,77 @@
-// The screenshot scenes behind ?shot=start|play|power|end. Each one plays the
-// real rules forward from a fresh world for a fixed time, steered by a simple
-// autopilot (dodge the nearest bullet, chase the nearest power-up, line up
-// under the nearest enemy), so the frame is what a real game looks like and
-// the same seed always gives the same frame.
-import { FIELD, STEP } from './config.js';
+// Browser screenshot scenes, reached by applying controls to the real game.
+// No spawned props, edited scores, extra lives or invulnerability. A seeded
+// pilot searches for a readable instant, then retains that simulation state.
+import { STEP } from './config.js';
 import { EVENT_OVER } from './world.js';
 import { SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
+import { riftTargets } from './rift.js';
 
-/** Steer toward `targetX` while dodging bullets that are close overhead. */
-export function autopilot(state, lookAhead, chase = true) {
-  const player = state.player;
-  let dx = 0;
-  let dy = 0;
-  // Dodge: the closest enemy bullet above the ship pushes it sideways.
-  let threat = null;
-  let threatDist = Infinity;
-  for (const bullet of state.bullets) {
-    if (bullet.friendly) continue;
-    const dyb = player.y - bullet.y;
-    if (dyb > 0 && dyb < 190) {
-      const d = Math.abs(bullet.x - player.x) + dyb;
-      if (d < threatDist) {
-        threatDist = d;
-        threat = bullet;
+export function autopilot(s, lookAhead = 220, chase = true) {
+  const p=s.player;
+  let target=640;
+  const targets=riftTargets(s.rift);
+  if(targets.length) target=targets.reduce((a,b)=>Math.abs(a.x-p.x)<Math.abs(b.x-p.x)?a:b).x;
+  else if(chase){
+    const enemies=s.enemies.filter(e=>e.y>105&&e.y<510);
+    if(enemies.length)target=enemies.reduce((a,b)=>a.y>b.y?a:b).x;
+  }
+  if(lookAhead<60) return {dx:Math.sign(target-p.x),dy:p.y<609?1:0,pointer:null,bomb:false};
+  // Evaluate possible routes, accounting for bullet arrival and laser locks.
+  let bestX=p.x, bestCost=Infinity, currentDanger=0;
+  for(let offset=-240;offset<=240;offset+=30){
+    const x=Math.max(70,Math.min(1210,p.x+offset));
+    let cost=Math.abs(x-target)*(s.rift?.phase==='core'?.3:.22)+Math.abs(offset)*.012;
+    for(const b of s.bullets){
+      if(b.friendly||b.dead)continue;
+      for(const t of [.12,.32,.6,.85]){
+        const nx=p.x+Math.max(-540*t,Math.min(540*t,x-p.x));
+        const d=Math.hypot(nx-(b.x+b.vx*t),p.y-(b.y+b.vy*t));
+        if(d<65)cost+=(65-d)*(t<.4?2:1);
       }
     }
-  }
-  if (threat && threatDist < lookAhead) {
-    dx = threat.x > player.x ? -1 : 1;
-    dy = threat.y > player.y - 60 ? -1 : 0;
-    return { dx, dy, pointer: null, bomb: false };
-  }
-  // Chase the lowest power-up, else line up under the lowest enemy — unless
-  // this is a passive staging run, where the pilot just holds the centre so
-  // the swarm survives long enough to fill the frame.
-  let targetX = FIELD.width / 2;
-  let targetY = FIELD.height - 90;
-  if (!chase) {
-    targetX = FIELD.width / 2;
-  } else {
-    let best = null;
-    for (const powerup of state.powerups) {
-      if (!best || powerup.y > best.y) best = powerup;
+    for(const e of s.enemies){
+      if(e.y>460){const d=Math.hypot(x-e.x,p.y-(e.y+e.speed*.4));if(d<e.radius+65)cost+=(e.radius+65-d)*4;}
     }
-    if (best) {
-      targetX = best.x;
-      targetY = best.y;
-    } else {
-      // Lowest living enemy (nearest the ship) is the firing line.
-      let lowest = null;
-      for (const e of state.enemies) {
-        if (e.y > 0 && (!lowest || e.y > lowest.y)) lowest = e;
-      }
-      if (lowest) targetX = lowest.x;
-    }
+    for(const l of s.rift?.lasers||[]){if(l.age<2.6&&Math.abs(x-l.x)<l.width/2+32)cost+=500;}
+    if(offset===0)currentDanger=cost;
+    if(cost<bestCost){bestCost=cost;bestX=x;}
   }
-  if (targetX > player.x + 10) dx = 1;
-  else if (targetX < player.x - 10) dx = -1;
-  if (targetY > player.y + 14) dy = 1;
-  else if (targetY < player.y - 14) dy = -1;
-  return { dx, dy, pointer: null, bomb: false };
+  return {dx:Math.abs(bestX-p.x)>8?Math.sign(bestX-p.x):0,dy:p.y<604?1:p.y>620?-1:0,pointer:null,
+    bomb:p.bombs>0&&p.invuln<=0&&((currentDanger>130&&bestCost>50)||(s.rift&&s.waveAge>18&&s.waveAge%12<STEP&&Math.abs(p.x-target)<150))};
 }
 
-/** Play the world forward for `seconds` with the autopilot. */
-function playForward(world, seconds, lookAhead, chase = true) {
-  const steps = Math.floor(seconds / STEP);
-  for (let i = 0; i < steps; i += 1) {
-    const events = world.step(STEP, autopilot(world.state, lookAhead, chase));
-    if (events & EVENT_OVER) return true;
-  }
-  return false;
-}
-
-/**
- * Set `world` to the named scene and return the screen to draw and the best
- * score to show. Names: start, play, power, end; anything else is start.
- */
 export function stageShot(name, world) {
-  if (name !== 'play' && name !== 'power' && name !== 'end') {
-    world.reset(true);
-    playForward(world, 6, 220);
-    return { screen: SCREEN_TITLE, best: 0 };
-  }
-  if (name === 'play') {
-    world.reset(false);
-    // Staging only: this pilot cannot die, so the frame can fill with
-    // enemies instead of ending on a stray bullet. Gameplay is untouched:
-    // invulnerability is set here, in stageShot, never in runGame.
-    world.state.player.invuln = 1e9;
-    // Play with a passive pilot (holds the centre, dodges only) until wave
-    // 3 and the frame is busy (10+ enemies on screen) or 40 s pass, then
-    // let them fly 2 s further into view. A chasing pilot kills the swarm
-    // at the top edge before it is ever seen, so the shot would show an
-    // empty sky.
-    let seconds = 0;
-    while (seconds < 90) {
-      if (world.step(STEP, autopilot(world.state, 220, false)) & EVENT_OVER) break;
-      seconds += STEP;
-      // Freeze the instant the frame is busy: enemies actually in view
-      // (y > 120), not just spawned off the top edge. Any extra play
-      // after this point clears the wave and leaves an empty sky.
-      const inView = world.state.enemies.filter((e) => e.y > 120).length;
-      const midScreen = world.state.enemies.filter((e) => e.y > 250).length;
-      if (world.state.wave >= 3 && inView >= 8 && midScreen >= 4) break;
-    }
-    // 3 s settle: the swarm spreads down the frame (more enemies below
-    // y=450) and the score/combo rise, without clearing the wave.
-    playForward(world, 3, 220, false);
-    return { screen: SCREEN_PLAY, best: world.state.score };
-  }
-  if (name === 'power') {
-    world.reset(false);
-    // Staging only, as above: the pilot cannot die on the way to wave 5.
-    world.state.player.invuln = 1e9;
-    // Boss shot: play through to wave 5, where the VOID REAPER flagship
-    // arrives, then keep playing until the boss is on screen with a busy
-    // frame (6+ enemies, a power-up out) or 30 s pass, so the shot shows
-    // the boss health bar, OVERDRIVE gold fire and the fullest fight.
-    // Boss shot: a passive pilot (dodges only, lookAhead 300) survives to
-    // wave 5, then freeze the instant the flagship is fully in view with
-    // a busy frame. A chasing pilot dies in the boss fight, which is how
-    // this shot came out as a second game-over in v2's first take.
-    let seconds = 0;
-    while (seconds < 300) {
-      if (world.step(STEP, autopilot(world.state, 300, false)) & EVENT_OVER) break;
-      seconds += STEP;
-      const boss = world.state.boss;
-      const inView = world.state.enemies.filter((e) => e.y > 100).length;
-      if (boss && boss.y > 110 && inView >= 5) break;
-    }
-    const over = world.state.lives === 0;
-    return { screen: over ? SCREEN_OVER : SCREEN_PLAY, best: world.state.score };
-  }
-  // end: a short-sighted pilot, caught out as the waves speed up.
   world.reset(false);
-  playForward(world, 600, 40);
-  return { screen: SCREEN_OVER, best: world.state.score };
+  let bestState=null, bestQuality=-Infinity, ended=false;
+  if(!['play','power','core','end'].includes(name)){
+    for(let i=0;i<400;i++)world.step(STEP,autopilot(world.state));
+    return {screen:SCREEN_TITLE,best:0};
+  }
+  for(let i=0;i<60*240;i++){
+    const s=world.state;
+    // End shot: fly the same pilot for a run, then stop dodging. Death is
+    // actual collision damage; no lives or result fields are fabricated.
+    const control=name==='end'&&s.time>120?{dx:0,dy:0,pointer:null,bomb:false}:autopilot(s,220,name!=='play'||s.wave<4);
+    const events=world.step(STEP,control);
+    if(events&EVENT_OVER){ended=true;break;}
+    if(name==='end')continue;
+    const inView=s.enemies.filter(e=>e.y>135&&e.y<610).length;
+    const hostile=s.bullets.filter(b=>!b.friendly&&b.y>170&&b.y<650).length;
+    const friendly=s.bullets.filter(b=>b.friendly&&b.y>150).length;
+    let quality=-Infinity;
+    if(name==='play'&&!s.rift&&s.wave>=4&&s.wave<=5&&inView>=8){quality=inView*7+Math.min(hostile,35)*1.5+Math.min(friendly,40)*.4+(s.combo===8?20:0)+(s.stormTime>0?20:0);}
+    if(name==='power'&&s.rift?.phase==='reactors'&&s.rift.y>=220&&inView>=4){
+      quality=inView*5+Math.min(hostile,85)*.65+(s.stormTime>0?32:0)+(s.rift.lasers.some(l=>l.age>1.3&&l.age<2.5)?45:0)+(s.combo===8?16:0)-Math.abs(s.player.x-640)*.18;
+    }
+    if(name==='core'&&s.rift?.phase==='core'&&s.rift.hp>20){
+      quality=Math.min(hostile,100)*.9+inView*2+(s.stormTime>.2?70:0)+(s.combo===8?14:0);
+    }
+    if(quality>bestQuality&&s.bannerTimer<.12&&s.flash<.05&&s.player.invuln<=0){bestQuality=quality;bestState=structuredClone(s);}
+    // Avoid searching repeat encounters once the first engine is dead.
+    if(s.wave>(name==='play'?5:3)&&name!=='end')break;
+  }
+  if(name==='end')return {screen:ended?SCREEN_OVER:SCREEN_PLAY,best:world.state.score};
+  if(!bestState)throw new Error(`No eligible ${name} scene for this seed`);
+  Object.assign(world.state,bestState);
+  return {screen:ended&&!bestState?SCREEN_OVER:SCREEN_PLAY,best:world.state.score};
 }

@@ -1,456 +1,207 @@
-// VOIDSTORM's renderer: everything the player sees, drawn on one canvas.
-// The HUD is drawn here, in the canvas, so every screenshot carries it:
-// score big at the top centre, lives as ship icons in the top-left corner,
-// wave number top-right, bombs and combo beside the score. The title screen
-// and the game-over screen are full-screen scenes, not DOM overlays.
-import { ENEMIES, FIELD, FONT, PALETTE } from './config.js';
-import { bossHealthFraction, bossName, overdriveActive } from './overdrive.js';
-
+// One canvas, four complete screens. The top HUD always owns its space;
+// the arena uses coral for threats and cyan for the ship and Rift Break.
+import { ENEMIES, FIELD, FONT, PALETTE, COMBO } from './config.js';
+import { overdriveActive } from './overdrive.js';
+import { drawRift } from './rift-render.js';
+import { riftHealth } from './rift.js';
+import { STORM } from './storm.js';
 export const SCREEN_TITLE = 0;
 export const SCREEN_PLAY = 1;
 export const SCREEN_PAUSED = 2;
 export const SCREEN_OVER = 3;
+const TAU = Math.PI * 2;
 
-function roundRect(ctx, x, y, w, h, r) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
-  ctx.closePath();
+function polygon(ctx, points, fill, stroke, width = 2) {
+  ctx.beginPath(); points.forEach(([x,y], i) => i ? ctx.lineTo(x,y) : ctx.moveTo(x,y)); ctx.closePath();
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = width; ctx.stroke(); }
+}
+function text(ctx, label, x, y, size, colour = '#eff7ff', weight = 700, align = 'left') {
+  ctx.font = `${weight} ${size}px ${FONT}`; ctx.textAlign = align; ctx.textBaseline = 'middle'; ctx.fillStyle = colour; ctx.fillText(label, x, y);
+}
+function panel(ctx, x,y,w,h, colour = '#11172be8', border = '#34445b') {
+  ctx.fillStyle = colour; ctx.strokeStyle = border; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.roundRect(x,y,w,h,8); ctx.fill(); ctx.stroke();
+}
+function line(ctx, x1,y1,x2,y2, colour, width = 1) {
+  ctx.strokeStyle = colour; ctx.lineWidth = width; ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
 }
 
-function drawShip(ctx, x, y, colour, scale, invuln) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(scale, scale);
-  if (invuln > 0 && invuln < 5 && Math.floor(invuln * 12) % 2 === 0) ctx.globalAlpha = 0.35;
-  ctx.shadowColor = colour;
-  ctx.shadowBlur = 16;
-  ctx.fillStyle = colour;
-  ctx.beginPath();
-  ctx.moveTo(0, -20);
-  ctx.lineTo(13, 12);
-  ctx.lineTo(5, 7);
-  ctx.lineTo(0, 12);
-  ctx.lineTo(-5, 7);
-  ctx.lineTo(-13, 12);
-  ctx.closePath();
-  ctx.fill();
+function drawShip(ctx, x,y, scale = 1, invuln = 0, time = 0) {
+  ctx.save(); ctx.translate(x,y); ctx.scale(scale,scale);
+  if (invuln > 0 && invuln < 5 && Math.floor(invuln * 12) % 2 === 0) ctx.globalAlpha = 0.4;
+  ctx.shadowColor = '#28e9ff'; ctx.shadowBlur = 13;
+  for (const side of [-1,1]) {
+    polygon(ctx, [[side*11,15],[side*21,15],[side*17,39 + Math.sin(time*30)*6]], '#2be7ff');
+    polygon(ctx, [[side*13,15],[side*18,15],[side*16,30]], '#e6ffff');
+  }
+  polygon(ctx, [[0,-30],[10,-8],[27,13],[29,24],[12,16],[0,23],[-12,16],[-29,24],[-27,13],[-10,-8]], '#0d3a51','#53efff',2.5);
   ctx.shadowBlur = 0;
-  ctx.fillStyle = '#ffffff';
-  ctx.beginPath();
-  ctx.arc(0, -4, 3.5, 0, Math.PI * 2);
-  ctx.fill();
+  polygon(ctx, [[0,-28],[7,0],[0,13],[-7,0]], '#ecffff');
+  polygon(ctx, [[0,-14],[4,-3],[0,5],[-4,-3]], '#00b8f6');
+  for (const side of [-1,1]) {
+    line(ctx,side*13,0,side*20,13,'#b6ffff',2);
+    ctx.fillStyle = '#ffe6a0'; ctx.fillRect(side*25-2,5,4,10);
+  }
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(0,0,3,0,TAU); ctx.fill();
   ctx.restore();
 }
-
-function drawEnemy(ctx, enemy) {
-  const def = ENEMIES[enemy.name];
-  ctx.save();
-  ctx.translate(enemy.x, enemy.y);
-  if (enemy.flash > 0) ctx.globalAlpha = 0.6 + enemy.flash * 0.4;
-  ctx.shadowColor = def.colour;
-  ctx.shadowBlur = 14;
-  ctx.fillStyle = def.colour;
-  ctx.strokeStyle = def.colour;
-  ctx.lineWidth = 2;
-  if (enemy.name === 'drifter') {
-    ctx.beginPath();
-    ctx.moveTo(0, enemy.radius);
-    ctx.lineTo(enemy.radius, -enemy.radius * 0.6);
-    ctx.lineTo(0, -enemy.radius * 0.2);
-    ctx.lineTo(-enemy.radius, -enemy.radius * 0.6);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(0, 2, 4, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (enemy.name === 'dart') {
-    ctx.beginPath();
-    ctx.moveTo(0, enemy.radius + 4);
-    ctx.lineTo(enemy.radius, -enemy.radius);
-    ctx.lineTo(0, -enemy.radius * 0.4);
-    ctx.lineTo(-enemy.radius, -enemy.radius);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(0, 0, 3.5, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (enemy.name === 'weaver') {
-    ctx.beginPath();
-    for (let i = 0; i < 6; i += 1) {
-      const a = (i / 6) * Math.PI * 2 + enemy.age;
-      const px = Math.cos(a) * enemy.radius;
-      const py = Math.sin(a) * enemy.radius;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(0, 0, 4, 0, Math.PI * 2);
-    ctx.fill();
+function drawEnemy(ctx, e) {
+  const r = e.radius, c = ENEMIES[e.name].colour;
+  ctx.save(); ctx.translate(e.x,e.y);
+  ctx.shadowColor = c; ctx.shadowBlur = 10;
+  const fill = e.flash > 0.3 ? '#ffe5e9' : '#24162f';
+  if (e.name === 'drifter') {
+    polygon(ctx,[[-r,-r*.55],[-r*.3,-r*.3],[0,-r*.6],[r*.3,-r*.3],[r,-r*.55],[r*.65,r*.35],[0,r],[-r*.65,r*.35]],fill,c,2.5);
+    polygon(ctx,[[-r*.8,-r*.3],[-r*.42,-r*.1],[-r*.24,r*.4]],c);
+    polygon(ctx,[[r*.8,-r*.3],[r*.42,-r*.1],[r*.24,r*.4]],c);
+  } else if (e.name === 'dart') {
+    polygon(ctx,[[0,r*1.25],[r,-r*.9],[r*.3,-r*.55],[0,-r],[-r*.3,-r*.55],[-r,-r*.9]],fill,c,2.5);
+    line(ctx,-r*.6,-r*1.4,-r*.45,-r*.8,c,3); line(ctx,r*.6,-r*1.4,r*.45,-r*.8,c,3);
+  } else if (e.name === 'weaver') {
+    ctx.rotate(Math.sin(e.age)*.3);
+    const pts = Array.from({length:12},(_,i)=> { const a=i*TAU/12; return [Math.cos(a)*r*(i%2?.65:1),Math.sin(a)*r*(i%2?.65:1)]; });
+    polygon(ctx,pts,fill,c,2.5);
+    ctx.strokeStyle=c; ctx.lineWidth=2; ctx.beginPath(); ctx.arc(0,0,r*.55,0,TAU); ctx.stroke();
   } else {
-    // Bulwark and elite: armoured hexagon with a core that shows its health.
-    ctx.beginPath();
-    for (let i = 0; i < 6; i += 1) {
-      const a = (i / 6) * Math.PI * 2;
-      const px = Math.cos(a) * enemy.radius;
-      const py = Math.sin(a) * enemy.radius;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(0, 0, Math.max(4, enemy.radius * 0.32 * (enemy.hp / enemy.maxHp)), 0, Math.PI * 2);
-    ctx.fill();
-    if (enemy.name === 'elite') {
-      ctx.strokeStyle = '#ffd54f';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(0, 0, enemy.radius + 6, enemy.age * 2, enemy.age * 2 + Math.PI * 1.5);
-      ctx.stroke();
-      // Crown spikes: the flagship reads as a boss at a glance.
-      ctx.fillStyle = '#ffd54f';
-      for (let i = -1; i <= 1; i += 1) {
-        ctx.beginPath();
-        ctx.moveTo(i * 16 - 7, -enemy.radius + 4);
-        ctx.lineTo(i * 16, -enemy.radius - 14);
-        ctx.lineTo(i * 16 + 7, -enemy.radius + 4);
-        ctx.closePath();
-        ctx.fill();
-      }
-    }
+    polygon(ctx,[[-r,-r*.3],[-r*.6,-r*.85],[r*.6,-r*.85],[r,-r*.3],[r*.8,r*.6],[0,r],[-r*.8,r*.6]],fill,c,3);
+    polygon(ctx,[[-r*.85,-r*.25],[-r*.4,-r*.6],[-r*.4,r*.45],[-r*.7,r*.3]],c);
+    polygon(ctx,[[r*.85,-r*.25],[r*.4,-r*.6],[r*.4,r*.45],[r*.7,r*.3]],c);
   }
+  ctx.shadowBlur=0; ctx.fillStyle='#fff4d9'; ctx.beginPath(); ctx.arc(0,2,e.name==='bulwark'?8:5,0,TAU); ctx.fill();
+  ctx.fillStyle = '#2b1235'; ctx.fillRect(-2,-1,4,6);
+  if (e.hp > 1) { ctx.fillStyle='#483449'; ctx.fillRect(-r,r+8,r*2,3); ctx.fillStyle=c; ctx.fillRect(-r,r+8,r*2*e.hp/e.maxHp,3); }
   ctx.restore();
 }
 
 export function createRenderer(canvas) {
-  const ctx = canvas.getContext('2d');
-  canvas.width = FIELD.width;
-  canvas.height = FIELD.height;
-
-  function drawBackground(state, time) {
-    ctx.fillStyle = PALETTE.backdrop;
-    ctx.fillRect(0, 0, FIELD.width, FIELD.height);
-    // Nebula blobs: two soft radial gradients, fixed in place.
-    const nebula = (x, y, r, colour) => {
-      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-      g.addColorStop(0, colour);
-      g.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = g;
-      ctx.fillRect(x - r, y - r, r * 2, r * 2);
-    };
-    nebula(260, 150, 320, 'rgba(90, 20, 140, 0.5)');
-    nebula(1050, 520, 360, 'rgba(10, 60, 120, 0.5)');
-    nebula(900, 120, 220, 'rgba(255, 46, 136, 0.2)');
-    nebula(640, 620, 260, 'rgba(255, 159, 28, 0.1)');
-    // A ringed planet, top-right: the game's signature landmark.
+  const ctx=canvas.getContext('2d'); canvas.width=FIELD.width; canvas.height=FIELD.height;
+  function drawBackground(s) {
+    ctx.fillStyle='#060b19'; ctx.fillRect(0,0,1280,720);
+    const nebula=(x,y,r,c)=>{const g=ctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,c);g.addColorStop(1,'#060b1900');ctx.fillStyle=g;ctx.fillRect(x-r,y-r,r*2,r*2);};
+    nebula(620,235,530,'#4c174d88'); nebula(120,490,390,'#07394b77'); nebula(1130,490,420,'#20236488');
+    // A shattered celestial ring: large geometry survives contact-sheet scale.
+    ctx.save(); ctx.translate(640,230); ctx.rotate(s.time*.018);
+    const g=ctx.createRadialGradient(0,0,190,0,0,300);g.addColorStop(0,'#100d23');g.addColorStop(.73,'#40204233');g.addColorStop(.91,'#98507033');g.addColorStop(1,'#080c1900');
+    ctx.fillStyle=g;ctx.beginPath();ctx.arc(0,0,300,0,TAU);ctx.fill();
+    for(let i=0;i<18;i++) {const a=i*TAU/18;ctx.strokeStyle=i%3?'#73416c35':'#bc6a9255';ctx.lineWidth=i%3?3:7;ctx.beginPath();ctx.arc(0,0,272+(i%3)*9,a,a+.22);ctx.stroke();}
+    ctx.strokeStyle='#8a5c7b33';ctx.lineWidth=1;ctx.beginPath();ctx.arc(0,0,247,0,TAU);ctx.stroke();ctx.restore();
+    // A sparse perspective navigation grid stays darker than threats.
+    for(let i=-6;i<=6;i++) line(ctx,640+i*58,380,640+i*240,720,'#2e4f6622');
+    for(let y=410;y<720;y+=Math.max(18,(y-340)*.19)) line(ctx,0,y,1280,y,'#34576f22');
+    for(const star of s.stars){ctx.globalAlpha=.25+.55*Math.abs(Math.sin(star.twinkle));ctx.fillStyle='#c0d9ec';ctx.fillRect(star.x,star.y,star.size,star.size*(star.size>1.8?2:1));}ctx.globalAlpha=1;
+    // Broken orbital debris frames the arena, leaving the centre readable.
+    for(let i=0;i<18;i++){const x=(i*173+47)%1280,y=135+(i*97)%490;ctx.save();ctx.translate(x,y);ctx.rotate(i+s.time*.02);polygon(ctx,[[-10,-4],[0,-12],[14,-5],[9,11],[-8,7]],'#142031','#2b3549',1);ctx.restore();}
+    line(ctx,15,112,15,650,'#4b678744');line(ctx,1265,112,1265,650,'#4b678744');
+    for(let y=140;y<650;y+=40){line(ctx,15,y,22,y,'#86a3bb66');line(ctx,1258,y,1265,y,'#86a3bb66');}
+  }
+  function drawStorm(s) {
+    const p=s.player, active=s.stormTime>0;
+    // Two orbiting capacitors make the ship recognisable even while charging.
+    for(const side of [-1,1]) {
+      const x=p.x+side*(52+Math.sin(s.time*3)*7), y=p.y+Math.cos(s.time*3)*12;
+      line(ctx,p.x,p.y,x,y,active?'#83ffe5':'#34778588',1.5);
+      ctx.save();ctx.shadowColor='#71ffe3';ctx.shadowBlur=active?20:8;
+      polygon(ctx,[[x,y-12],[x+8,y],[x,y+12],[x-8,y]],active?'#defff1':'#173b4b','#6effe3',2);ctx.restore();
+    }
+    if(!active)return;
+    const h=p.y-112;
+    ctx.save(); ctx.shadowColor='#54ffe0';ctx.shadowBlur=22;
+    const g=ctx.createLinearGradient(p.x-44,0,p.x+44,0);g.addColorStop(0,'#50ffe000');g.addColorStop(.35,'#50ffe080');g.addColorStop(.5,'#ddfff0cc');g.addColorStop(.65,'#50ffe080');g.addColorStop(1,'#50ffe000');ctx.fillStyle=g;ctx.fillRect(p.x-44,112,88,h);
+    ctx.fillStyle='#afffe6';ctx.fillRect(p.x-7,112,14,h);ctx.fillStyle='#fff';ctx.fillRect(p.x-2,112,4,h);
+    ctx.strokeStyle='#6dffe1';ctx.lineWidth=2;ctx.setLineDash([18,15]);ctx.lineDashOffset=-s.time*160;
+    ctx.beginPath();ctx.arc(p.x,p.y,86,0,TAU);ctx.stroke();ctx.setLineDash([]);
+    ctx.shadowBlur=0;ctx.restore();
+    text(ctx,'RIFT BREAK',p.x,p.y+48,17,'#aaffdf',900,'center');
+  }
+  function drawEntities(s, floats=true) {
+    drawRift(ctx,s); drawStorm(s);
+    for(const e of s.enemies)drawEnemy(ctx,e);
+    for(const b of s.bullets){
+      const len=Math.hypot(b.vx,b.vy)||1;
+      if(b.friendly){ctx.strokeStyle=b.reflected?'#75ffe1':b.overdrive?'#ffdd79':'#95f5ff';ctx.lineWidth=b.overdrive?4:3;ctx.beginPath();ctx.moveTo(b.x-b.vx/len*20,b.y-b.vy/len*20);ctx.lineTo(b.x,b.y);ctx.stroke();}
+      else{ctx.fillStyle=b.colour||'#ff846e';ctx.beginPath();ctx.arc(b.x,b.y,6.5,0,TAU);ctx.fill();ctx.fillStyle='#fff0ce';ctx.beginPath();ctx.arc(b.x,b.y,2.7,0,TAU);ctx.fill();}
+    }
+    for(const p of s.powerups){
+      const c={spread:'#74dcff',rapid:'#9bffb8',shield:'#74dcff',bomb:'#ffaf82',gem:'#ffdf7c'}[p.kind];
+      ctx.save();ctx.translate(p.x,p.y);ctx.shadowColor=c;ctx.shadowBlur=10;polygon(ctx,[[0,-17],[17,0],[0,17],[-17,0]],'#152238',c,2);ctx.shadowBlur=0;
+      text(ctx,p.kind==='gem'?'◆':p.kind[0].toUpperCase(),0,0,15,c,900,'center');ctx.restore();
+    }
+    for(const ring of s.rings){ctx.globalAlpha=ring.life;ctx.strokeStyle=ring.colour;ctx.lineWidth=3;ctx.beginPath();ctx.arc(ring.x,ring.y,ring.r,0,TAU);ctx.stroke();}ctx.globalAlpha=1;
+    for(const p of s.particles){ctx.globalAlpha=Math.max(0,p.life/p.max);ctx.fillStyle=p.colour;ctx.fillRect(p.x-p.size/2,p.y-p.size/2,p.size,p.size);}ctx.globalAlpha=1;
+    drawShip(ctx,s.player.x,s.player.y,1,s.player.invuln,s.time);
+    if(s.player.shield){ctx.strokeStyle='#72dcffaa';ctx.lineWidth=2;ctx.beginPath();ctx.arc(s.player.x,s.player.y,40,0,TAU);ctx.stroke();}
+    if(floats){for(const f of s.floats){ctx.globalAlpha=Math.min(.9,f.life*1.6);text(ctx,f.text,f.x,f.y,15,f.colour,800,'center');}ctx.globalAlpha=1;}
+    if(s.bannerTimer>0&&floats){const alpha=Math.min(1,s.bannerTimer);ctx.globalAlpha=alpha;const w=Math.min(800,s.banner.length*14+40);panel(ctx,640-w/2,382,w,40,'#08111eee','#6c6684');text(ctx,s.banner,640,403,22,s.banner==='RIFT BREAK'?'#86ffda':'#ffe0a0',900,'center');ctx.globalAlpha=1;}
+  }
+  function drawHud(s,best) {
+    ctx.fillStyle='#080f20f5';ctx.fillRect(0,0,1280,85);line(ctx,0,85,1280,85,'#60849c',1);
+    text(ctx,'VOIDSTORM',24,28,25,'#effaff',950);text(ctx,'R I F T   D E F E N D E R',25,59,10,'#70cbd1',700);
+    line(ctx,224,17,224,67,'#344457');text(ctx,'LIVES',247,22,11,'#a0b4ca');
+    for(let i=0;i<3;i++)drawShip(ctx,266+i*30,48,.36,i>=s.lives?1:0,0);
+    // Empty lives are visibly crossed out rather than disappearing.
+    for(let i=s.lives;i<3;i++)line(ctx,258+i*30,38,274+i*30,57,'#ff6c87',2);
+    text(ctx,`BOMB ${'◆'.repeat(s.player.bombs)}${'◇'.repeat(3-s.player.bombs)}`,363,33,15,'#ffd493',800);
+    text(ctx,s.player.shield?'SHIELD ONLINE':'B / SPACE / CLICK',363,59,10,s.player.shield?'#7ae4ff':'#a0b4ca');
+    line(ctx,505,17,505,67,'#344457');text(ctx,'SCORE',640,15,10,'#a0b4ca',700,'center');
+    text(ctx,String(s.score).padStart(7,'0'),640,44,39,'#f5fbff',900,'center');text(ctx,`BEST ${String(Math.max(best,s.score)).padStart(7,'0')}`,640,73,10,'#a0b4ca',700,'center');
+    const hot=overdriveActive(s.combo);panel(ctx,785,15,210,55,hot?'#ffcf63':'#192039',hot?'#fff0a3':'#4b465d');
+    text(ctx,`×${s.combo}`,816,41,33,hot?'#11172a':'#ffcf63',900,'center');text(ctx,hot?'OVERDRIVE':'CHAIN KILLS',854,32,14,hot?'#11172a':'#e7e6ee',900);text(ctx,hot?'5-WAY FIRE':'BUILD TO ×8',854,54,10,hot?'#3a3444':'#a0b4ca');
+    ctx.fillStyle=hot?'#8c6d33':'#dca74a';ctx.fillRect(793,74,194*Math.max(0,s.comboTimer)/COMBO.window,3);
+    line(ctx,1032,17,1032,67,'#344457');text(ctx,`WAVE ${String(Math.max(1,s.wave)).padStart(2,'0')}`,1255,29,27,'#f1f8ff',900,'right');
+    text(ctx,s.rift?'RIFT REAPER':s.wave%3===2?'CROSSFIRE':'SWARM SECTOR',1255,60,12,s.rift?'#ffb59b':'#98adc7',800,'right');
+    if(s.rift){
+      panel(ctx,350,94,580,47,'#090e1eea','#6c5064');
+      const phase=s.rift.phase==='reactors'?'01 · BREAK THE REACTORS':'02 · EXPOSED CORE';
+      text(ctx,`RIFT REAPER  /  ${phase}`,640,109,14,'#ffd99e',900,'center');
+      ctx.fillStyle='#352138';ctx.fillRect(368,124,544,7);ctx.fillStyle='#ff7294';ctx.fillRect(368,124,544*riftHealth(s.rift),7);
+    }else{text(ctx,`SECTOR ${String(Math.max(1,s.wave)).padStart(2,'0')}  /  ${s.wave%3===2?'CROSS THE FIRE. KEEP THE CHAIN.':'BREAK THE SWARM. GRAZE TO CHARGE.'}`,640,107,12,'#91abc2',700,'center');}
+    ctx.fillStyle='#080f20f5';ctx.fillRect(0,666,1280,54);line(ctx,0,666,1280,666,'#3c5b73');
+    text(ctx,'MOVE  WASD / ↑↓←→ / MOUSE',24,685,12,'#b1c5d5');text(ctx,'AUTO-FIRE    P PAUSE    M MUTE',24,705,10,'#718ba3');
+    const active=s.stormTime>0, amount=active?s.stormTime/STORM.duration:s.storm/100;
+    text(ctx,active?'RIFT BREAK · RETURNING FIRE':'GRAZE → CHARGE RIFT BREAK',454,682,12,active?'#92ffe1':'#bdebe7',900);
+    ctx.fillStyle='#1c3945';ctx.fillRect(454,698,362,9);ctx.fillStyle=active?'#a1ffe0':'#52d9ca';ctx.fillRect(454,698,362*amount,9);
+    text(ctx,active?`${s.stormTime.toFixed(1)}s`:`${Math.floor(s.storm)}%`,836,699,17,'#a1ffe0',900);
+    text(ctx,`GRAZES ${s.grazes}   /   KILLS ${s.kills}`,1255,684,12,'#d0dbea',800,'right');
+    text(ctx,`RIFT BREAKS ${s.storms}   /   RETURNED ${s.returned}`,1255,705,10,'#7caaa9',700,'right');
+    if(s.damageTimer>0){panel(ctx,430,602,420,40,'#3b1022ed','#ff6a8b');text(ctx,`${s.hitReason} · ${s.lives} ${s.lives===1?'LIFE':'LIVES'} LEFT`,640,622,16,'#ffd3dd',900,'center');}
+  }
+  function drawTitle(s,best){
+    drawBackground(s);drawEntities(s,false);ctx.fillStyle='#060b1999';ctx.fillRect(0,0,1280,720);
+    panel(ctx,145,120,990,482,'#081121f2','#4f8398');
+    text(ctx,'V A N G U A R D   /   S E C T O R   0 1',640,164,14,'#81d9dc',800,'center');
+    ctx.save();ctx.shadowColor='#ff5b9b';ctx.shadowBlur=26;text(ctx,'VOIDSTORM',640,240,100,'#ff6da4',950,'center');ctx.restore();
+    text(ctx,'R I F T   D E F E N D E R',640,315,27,'#b3fff0',800,'center');
+    text(ctx,'Break the swarm. Graze the fire. Tear open the Reaper.',640,368,22,'#ecf1fa',700,'center');
+    for(const [x,n,label,sub] of [[340,'01','CHAIN KILLS','×8 overdrive spread'],[640,'02','GRAZE TO CHARGE','Rift Break returns fire'],[940,'03','CRACK THE REACTORS','Expose the giant core']]){text(ctx,n,x,423,17,'#ffcf63',900,'center');text(ctx,label,x,452,16,'#e9f7ff',900,'center');text(ctx,sub,x,477,13,'#93abc3',600,'center');}
+    panel(ctx,390,514,500,48,'#d1ffe7','#aaffdf');text(ctx,'PRESS SPACE OR CLICK TO LAUNCH',640,538,20,'#0b2736',900,'center');
+    text(ctx,'MOVE WASD / ARROWS / MOUSE    BOMB SPACE / B / CLICK    PAUSE P    MUTE M',640,635,14,'#a1b8cd',700,'center');
+    text(ctx,`3 LIVES  ·  AUTO-FIRE  ·  ENDLESS WAVES${best?`  ·  BEST ${best}`:''}`,640,666,13,'#7395b0',700,'center');
+  }
+  function drawOver(s,best){
+    drawBackground(s);drawEntities(s,false);ctx.fillStyle='#060b19bb';ctx.fillRect(0,0,1280,720);
+    panel(ctx,260,100,760,516,'#0a1223f5','#a75880');
+    text(ctx,'V O I D S T O R M   /   F L I G H T   R E C O R D',640,137,15,'#8dc3d0',800,'center');
+    text(ctx,'GAME OVER',640,206,68,'#ff779f',950,'center');
+    text(ctx,s.hitReason||'VANGUARD LOST',640,260,15,'#ffb8c6',800,'center');
+    text(ctx,'FINAL SCORE',640,309,16,'#94abc5',800,'center');
+    text(ctx,String(s.score).padStart(7,'0'),640,366,79,'#f2fbff',950,'center');
+    text(ctx,s.score>=best?'NEW SECTOR RECORD':`BEST ${best}`,640,423,17,'#ffdc85',900,'center');
+    const stats=[[380,'WAVE',String(s.wave).padStart(2,'0')],[550,'KILLS',s.kills],[730,'GRAZES',s.grazes],[900,'REAPERS',s.bossesDown]];
+    for(const[x,k,v]of stats){text(ctx,k,x,470,11,'#8caac2',800,'center');text(ctx,String(v),x,500,30,'#c7fff0',900,'center');}
+    text(ctx,`RIFT BREAKS ${s.storms}   ·   BULLETS RETURNED ${s.returned}   ·   REACTORS BROKEN ${s.reactorsDown}`,640,542,12,'#9dc5ca',800,'center');
+    panel(ctx,390,568,500,52,'#d1ffe7','#aaffdf');text(ctx,'SPACE / CLICK  ·  FLY AGAIN',640,594,20,'#0b2736',900,'center');
+  }
+  return {draw(s,screen,best){
     ctx.save();
-    ctx.globalAlpha = 0.42;
-    ctx.fillStyle = '#3a2560';
-    ctx.beginPath();
-    ctx.arc(1080, 130, 48, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#ffd54f';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.ellipse(1080, 130, 82, 18, -0.35, 0, Math.PI * 2);
-    ctx.stroke();
+    if(s.shake>.5&&screen===SCREEN_PLAY)ctx.translate(Math.sin(s.time*83)*s.shake*.3,Math.cos(s.time*71)*s.shake*.3);
+    if(screen===SCREEN_TITLE)drawTitle(s,best);
+    else if(screen===SCREEN_OVER)drawOver(s,best);
+    else{
+      drawBackground(s);drawEntities(s);drawHud(s,best);
+      if(screen===SCREEN_PAUSED){ctx.fillStyle='#060b19bd';ctx.fillRect(0,0,1280,720);panel(ctx,410,270,460,180,'#0c1931','#6edbce');text(ctx,'PAUSED',640,330,54,'#efffff',900,'center');text(ctx,'P / SPACE / CLICK TO RESUME',640,398,16,'#9ed3d8',700,'center');}
+    }
+    if(s.flash>0){ctx.fillStyle=`rgba(255,100,130,${s.flash*.24})`;ctx.fillRect(0,0,1280,720);}
     ctx.restore();
-    // Parallax starfield.
-    for (const star of state.stars) {
-      const alpha = 0.35 + 0.65 * Math.abs(Math.sin(star.twinkle));
-      ctx.globalAlpha = alpha;
-      ctx.fillStyle = '#dfe9ff';
-      ctx.fillRect(star.x, star.y, star.size, star.size);
-    }
-    ctx.globalAlpha = 1;
-  }
-
-  function drawHud(state, best) {
-    const player = state.player;
-    // Top bar panel.
-    ctx.fillStyle = 'rgba(8, 6, 24, 0.72)';
-    ctx.fillRect(0, 0, FIELD.width, 64);
-    ctx.fillStyle = PALETTE.accent;
-    ctx.fillRect(0, 64, FIELD.width, 2);
-    // Lives: ship icons in the top-left corner.
-    ctx.fillStyle = PALETTE.text;
-    ctx.font = `700 15px ${FONT}`;
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('LIVES', 20, 20);
-    for (let i = 0; i < state.lives; i += 1) drawShip(ctx, 92 + i * 26, 22, '#00e5ff', 0.62, 0);
-    // Shield + bombs under the lives.
-    ctx.font = `600 13px ${FONT}`;
-    ctx.fillStyle = player.shield ? '#40c4ff' : PALETTE.muted;
-    ctx.fillText(player.shield ? '◈ SHIELD' : '○ SHIELD', 20, 46);
-    ctx.fillStyle = '#ff8a65';
-    ctx.fillText(`◆ BOMBS ${player.bombs}`, 120, 46);
-    // Score: big, top centre.
-    ctx.textAlign = 'center';
-    ctx.fillStyle = PALETTE.text;
-    ctx.font = `800 40px ${FONT}`;
-    ctx.fillText(String(state.score).padStart(6, '0'), FIELD.width / 2, 28);
-    ctx.font = `600 13px ${FONT}`;
-    ctx.fillStyle = PALETTE.muted;
-    ctx.fillText(`BEST ${Math.max(best, state.score)}`, FIELD.width / 2, 54);
-    if (state.combo > 1) {
-      // Combo pill: gold when hot, and OVERDRIVE when maxed.
-      const overdrive = overdriveActive(state.combo);
-      const label = overdrive ? `COMBO x${state.combo} ★ OVERDRIVE` : `COMBO x${state.combo}`;
-      ctx.font = `800 19px ${FONT}`;
-      const w = ctx.measureText(label).width + 24;
-      const px = FIELD.width / 2 + 170;
-      ctx.fillStyle = overdrive ? '#ffd54f' : 'rgba(255, 213, 79, 0.22)';
-      roundRect(ctx, px, 12, w, 30, 15);
-      ctx.fill();
-      ctx.fillStyle = overdrive ? '#0a081c' : '#ffd54f';
-      ctx.textAlign = 'center';
-      ctx.fillText(label, px + w / 2, 28);
-      ctx.textAlign = 'center';
-    }
-    // Boss health bar: the flagship fight is visible in the HUD, not just
-    // in the swarm.
-    if (state.boss) {
-      const bw = 420;
-      const bx = FIELD.width / 2 - bw / 2;
-      const by = 84;
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#ffd54f';
-      ctx.font = `800 14px ${FONT}`;
-      ctx.fillText(bossName(), FIELD.width / 2, by - 4);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
-      roundRect(ctx, bx, by, bw, 12, 6);
-      ctx.fill();
-      ctx.fillStyle = '#ff5252';
-      roundRect(ctx, bx, by, bw * bossHealthFraction(state.boss), 12, 6);
-      ctx.fill();
-    }
-    // Wave: top-right corner.
-    ctx.textAlign = 'right';
-    ctx.fillStyle = PALETTE.text;
-    ctx.font = `800 26px ${FONT}`;
-    ctx.fillText(`WAVE ${Math.max(1, state.wave)}`, FIELD.width - 20, 26);
-    ctx.font = `600 13px ${FONT}`;
-    ctx.fillStyle = PALETTE.muted;
-    const active = state.player.spreadUntil > state.time ? 'SPREAD' : state.player.rapidUntil > state.time ? 'RAPID' : '—';
-    ctx.fillText(`POWER ${active}`, FIELD.width - 20, 50);
-    ctx.textAlign = 'left';
-  }
-
-  function drawEntities(state, showFloats = true, showPowerups = true) {
-    // Power-ups (not on game-over: one can land on the FINAL SCORE line).
-    for (const powerup of showPowerups ? state.powerups : []) {
-      const def = { spread: '#4fc3f7', rapid: '#69f0ae', shield: '#40c4ff', bomb: '#ff8a65', gem: '#ffd54f' }[powerup.kind];
-      ctx.save();
-      ctx.translate(powerup.x, powerup.y);
-      ctx.shadowColor = def;
-      ctx.shadowBlur = 12;
-      ctx.fillStyle = def;
-      ctx.beginPath();
-      ctx.arc(0, 0, 13, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.shadowBlur = 0;
-      ctx.fillStyle = '#0a081c';
-      ctx.font = `800 13px ${FONT}`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(powerup.kind === 'gem' ? '★' : powerup.kind[0].toUpperCase(), 0, 1);
-      ctx.restore();
-    }
-    for (const enemy of state.enemies) drawEnemy(ctx, enemy);
-    // Bullets: bright streaks along their travel, so fire reads at a glance.
-    for (const bullet of state.bullets) {
-      const len = Math.hypot(bullet.vx, bullet.vy) || 1;
-      const tx = bullet.x - (bullet.vx / len) * (bullet.overdrive ? 22 : 14);
-      const ty = bullet.y - (bullet.vy / len) * (bullet.overdrive ? 22 : 14);
-      ctx.save();
-      ctx.strokeStyle = bullet.overdrive ? '#ffd54f' : bullet.friendly ? '#aef7ff' : '#ff8a80';
-      ctx.shadowColor = bullet.overdrive ? '#ffd54f' : bullet.friendly ? '#00e5ff' : '#ff5252';
-      ctx.shadowBlur = 12;
-      ctx.lineWidth = bullet.overdrive ? 5 : 4;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(tx, ty);
-      ctx.lineTo(bullet.x, bullet.y);
-      ctx.stroke();
-      ctx.restore();
-    }
-    // Player ship.
-    drawShip(ctx, state.player.x, state.player.y, '#00e5ff', 1, state.player.invuln);
-    if (state.player.shield) {
-      ctx.save();
-      ctx.strokeStyle = 'rgba(64, 196, 255, 0.8)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(state.player.x, state.player.y, 30, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-    }
-    // Particles.
-    for (const particle of state.particles) {
-      ctx.globalAlpha = Math.max(0, particle.life / particle.max);
-      ctx.fillStyle = particle.colour;
-      ctx.fillRect(particle.x - particle.size / 2, particle.y - particle.size / 2, particle.size, particle.size);
-    }
-    ctx.globalAlpha = 1;
-    // Floating score text (not on title / game-over: it would bleed
-    // through the panel and overlap the big words).
-    if (showFloats) {
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      for (const float of state.floats) {
-        ctx.globalAlpha = Math.max(0, float.life);
-        ctx.fillStyle = float.colour;
-        ctx.font = `800 20px ${FONT}`;
-        ctx.fillText(float.text, float.x, float.y);
-      }
-      ctx.globalAlpha = 1;
-    }
-    // Wave banner.
-    if (state.bannerTimer > 0) {
-      ctx.globalAlpha = Math.min(1, state.bannerTimer);
-      ctx.fillStyle = PALETTE.text;
-      ctx.font = `800 54px ${FONT}`;
-      ctx.textAlign = 'center';
-      ctx.fillText(state.banner, FIELD.width / 2, FIELD.height / 2 - 60);
-      ctx.globalAlpha = 1;
-    }
-  }
-
-  function drawTitle(state, best) {
-    drawBackground(state, 0);
-    drawEntities(state, false);
-    ctx.fillStyle = 'rgba(7, 5, 18, 0.62)';
-    ctx.fillRect(0, 0, FIELD.width, FIELD.height);
-    // Panel behind the title block: no enemy or floating label bleeds
-    // through the words on the cover.
-    ctx.fillStyle = 'rgba(10, 8, 28, 0.72)';
-    roundRect(ctx, FIELD.width / 2 - 480, 120, 960, 470, 18);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(0, 229, 255, 0.45)';
-    ctx.lineWidth = 2;
-    roundRect(ctx, FIELD.width / 2 - 480, 120, 960, 470, 18);
-    ctx.stroke();
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.shadowColor = '#ff2e88';
-    ctx.shadowBlur = 34;
-    ctx.fillStyle = '#ff2e88';
-    ctx.font = `900 96px ${FONT}`;
-    ctx.fillText('VOIDSTORM', FIELD.width / 2, 190);
-    ctx.shadowColor = '#00e5ff';
-    ctx.shadowBlur = 22;
-    ctx.fillStyle = '#00e5ff';
-    ctx.font = `700 26px ${FONT}`;
-    ctx.fillText('— NEON ARCADE DEFENDER —', FIELD.width / 2, 252);
-    ctx.shadowBlur = 0;
-    ctx.fillStyle = PALETTE.text;
-    ctx.font = `600 20px ${FONT}`;
-    ctx.fillText('Blast the swarm. Chain kills to OVERDRIVE x8. Sink the VOID REAPER flagship.', FIELD.width / 2, 320);
-    ctx.fillStyle = '#ffd54f';
-    ctx.font = `800 24px ${FONT}`;
-    ctx.fillText('▶  PRESS SPACE OR CLICK TO START', FIELD.width / 2, 400);
-    ctx.fillStyle = PALETTE.muted;
-    ctx.font = `600 17px ${FONT}`;
-    ctx.fillText('MOVE  WASD / ARROWS / MOUSE      BOMB  SPACE-CLICK / B      PAUSE  P      MUTE  M', FIELD.width / 2, 462);
-    ctx.fillText('Auto-fire is always on — steer into the fight, dodge the red bullets, graze them for +25.', FIELD.width / 2, 494);
-    if (best > 0) {
-      ctx.fillStyle = '#ffd54f';
-      ctx.font = `700 19px ${FONT}`;
-      ctx.fillText(`BEST SCORE  ${best}`, FIELD.width / 2, 548);
-    }
-    ctx.fillStyle = PALETTE.muted;
-    ctx.font = `500 14px ${FONT}`;
-    ctx.fillText('An original game — no borrowed art, music or names.', FIELD.width / 2, 610);
-  }
-
-  function drawOver(state, best) {
-    drawBackground(state, 0);
-    drawEntities(state, false, false);
-    ctx.fillStyle = 'rgba(7, 5, 18, 0.75)';
-    ctx.fillRect(0, 0, FIELD.width, FIELD.height);
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    const isBest = state.score >= best && state.score > 0;
-    ctx.shadowColor = '#ff2e88';
-    ctx.shadowBlur = 28;
-    ctx.fillStyle = '#ff5d8f';
-    ctx.font = `900 72px ${FONT}`;
-    ctx.fillText('GAME OVER', FIELD.width / 2, 170);
-    ctx.shadowBlur = 0;
-    if (isBest) {
-      ctx.fillStyle = '#ffd54f';
-      ctx.font = `800 26px ${FONT}`;
-      ctx.fillText('★ NEW BEST SCORE ★', FIELD.width / 2, 232);
-    }
-    ctx.fillStyle = PALETTE.muted;
-    ctx.font = `700 18px ${FONT}`;
-    ctx.fillText('FINAL SCORE', FIELD.width / 2, 292);
-    ctx.fillStyle = PALETTE.text;
-    ctx.font = `900 84px ${FONT}`;
-    ctx.fillText(String(state.score), FIELD.width / 2, 360);
-    ctx.fillStyle = PALETTE.muted;
-    ctx.font = `600 20px ${FONT}`;
-    ctx.fillText(`WAVE REACHED  ${Math.max(1, state.wave)}      KILLS  ${state.kills}      GRAZES  ${state.grazes}      BEST  ${best}`, FIELD.width / 2, 440);
-    if (state.bossesDown > 0) {
-      ctx.fillStyle = '#ffd54f';
-      ctx.font = `800 20px ${FONT}`;
-      ctx.fillText(`FLAGSHIPS SUNK  ${state.bossesDown}`, FIELD.width / 2, 478);
-    }
-    ctx.fillStyle = '#ffd54f';
-    ctx.font = `800 22px ${FONT}`;
-    ctx.fillText('▶  PRESS SPACE OR CLICK TO FLY AGAIN', FIELD.width / 2, 510);
-  }
-
-  function drawPaused() {
-    ctx.fillStyle = 'rgba(7, 5, 18, 0.66)';
-    ctx.fillRect(0, 0, FIELD.width, FIELD.height);
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = PALETTE.text;
-    ctx.font = `900 64px ${FONT}`;
-    ctx.fillText('PAUSED', FIELD.width / 2, FIELD.height / 2 - 20);
-    ctx.fillStyle = PALETTE.muted;
-    ctx.font = `600 20px ${FONT}`;
-    ctx.fillText('Press P or Space to resume', FIELD.width / 2, FIELD.height / 2 + 40);
-  }
-
-  return {
-    /** Paint one frame for the given screen. `best` is the saved best score. */
-    draw(state, screen, best) {
-      ctx.save();
-      // Screen shake: translate the whole scene by a decaying random offset.
-      if (state.shake > 0.5) {
-        const s = state.shake;
-        ctx.translate((Math.random() - 0.5) * s, (Math.random() - 0.5) * s);
-      }
-      if (screen === SCREEN_TITLE) drawTitle(state, best);
-      else if (screen === SCREEN_OVER) drawOver(state, best);
-      else {
-        drawBackground(state, 0);
-        drawEntities(state);
-        drawHud(state, best);
-        if (screen === SCREEN_PAUSED) drawPaused();
-      }
-      // Damage flash.
-      if (state.flash > 0) {
-        ctx.fillStyle = `rgba(255, 60, 80, ${state.flash * 0.35})`;
-        ctx.fillRect(-20, -20, FIELD.width + 40, FIELD.height + 40);
-      }
-      ctx.restore();
-    },
-  };
+  }};
 }
