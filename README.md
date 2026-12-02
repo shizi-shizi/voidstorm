@@ -18,6 +18,8 @@ risky flying. Every 5th wave an elite flagship appears.
 - **Move:** WASD / arrow keys, or mouse (the ship chases the pointer)
 - **Fire:** automatic, always on
 - **Bomb:** Space-click / B — clears the screen (3 carried, refills on waves)
+- **OVERDRIVE:** chain kills to COMBO x8 and the ship fires a 5-way gold spread until the combo breaks
+- **Boss:** every 5th wave the VOID REAPER flagship arrives (22 HP, 7-shot fan) with a health bar in the HUD; sinking it pays a bonus
 - **Pause:** P / Esc — **Mute:** M — **Start / restart:** Space or click
 - **Lives:** 3, shown as ship icons top-left; **Score:** big, top centre;
   **Wave:** top-right; **Game over** shows the final score, wave reached,
@@ -41,10 +43,10 @@ game/src/world.js        simulation: ship, waves, bullets, power-ups, scoring
 game/src/render.js       canvas drawing: background, HUD, ship, enemies, screens
 game/src/shots.js        staged screenshot scenes (?shot=start|play|power|end)
 game/src/main.js         boot + fixed-step loop + screens
-screenshots/1-start.jpg  title screen (the cover)
-screenshots/2-play.jpg   mid-fight, wave 1, combo x5
-screenshots/3-power.jpg  wave 4, combo x7, shield active, bulwark + grazes
-screenshots/4-end.jpg    game over, final score 62775, wave 5, 68 kills
+screenshots/1-start.jpg  title screen (the cover), title panel, ringed planet
+screenshots/2-play.jpg   mid-fight, wave 3, combo x6, 13 enemies, score 3225
+screenshots/3-power.jpg  boss fight, wave 5, OVERDRIVE gold fire, VOID REAPER health bar, score 44975
+screenshots/4-end.jpg    game over, final score 64475, wave 4, 64 kills
 ```
 
 ## Verified locally
@@ -52,17 +54,22 @@ screenshots/4-end.jpg    game over, final score 62775, wave 5, 68 kills
 - All 7 game modules import cleanly in Node; 0 console errors in headless
   Chromium; 0 external network requests (45 requests, all localhost).
 - Screenshots are real renders of the game's own code, taken with Playwright
-  Chromium 1255 at 1280x720: 59,461 / 31,376 / 32,805 / 36,003 bytes — each
+  Chromium 1255 at 1280x720: 67,347 / 44,410 / 60,464 / 42,529 bytes — each
   under the 256 KiB cap, long side 1280, short side 720.
 - Live play-tested with keyboard + mouse: start, steering, bomb (3→2),
   pause/resume, power-up pickup, combo counting all work.
-- `MAKEFUN_OUTPUT_DIR=out node main.ts` writes dossier.json (267,314 bytes,
-  4 images, 9 source files, 52,277 chars of source text — under the 160 KiB
+- `MAKEFUN_OUTPUT_DIR=out node main.ts` writes dossier.json (347,973 bytes,
+  4 images, 10 source files, 59,280 chars of source text — under the 160 KiB
   cap) and runs byte-identically twice (deterministic).
 - Kit `check`: 4 passed, 0 failed on the game itself (competition open,
   snapshot within caps, MIT license, node22 entrypoint). The only failure is
   `transcripts_present` — expected here, because transcripts are attached by
   the parent at submit time (see below).
+- v2 changes (see BUILD_LOG.md): denser waves (14 + 4/wave), bigger sprites,
+  VOID REAPER boss with HUD health bar, OVERDRIVE at combo x8, ringed-planet
+  backdrop, bigger HUD, title/game-over text-bleed fixes, and a stalemate
+  fix (bulwarks now descend after 8 s hovering). New file
+  `game/src/overdrive.js` (boss + OVERDRIVE logic).
 - No `eval`, `Function`, dynamic `import()` or external URLs anywhere in the
   game or main.ts.
 
