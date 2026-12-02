@@ -17,6 +17,8 @@ import { ACTION_CARD_LEFT, ACTION_CARD_RIGHT, ACTION_CARD_1, ACTION_CARD_2, ACTI
 import { SCREEN_REFIT } from './render.js';
 import { refitAtPoint, REFITS } from './refit.js';
 import { HULLS, hullAtPoint } from './hulls.js';
+import { ACTION_MODE } from './input.js';
+import { MODES, modeAtPoint, bestKey, modeFor } from './modes.js';
 
 /** The longest frame the loop catches up on; a longer stall is dropped. */
 const MAX_FRAME = 0.25;
@@ -32,9 +34,9 @@ const audio = createAudio();
 const world = createWorld(createRandom(seed), audio);
 const renderer = createRenderer(canvas);
 
-function readBest() {
+function readBest(mode=world.state.mode) {
   try {
-    return Number.parseInt(window.localStorage.getItem(BEST_KEY) ?? '0', 10) || 0;
+    return Number.parseInt(window.localStorage.getItem(bestKey(mode)) ?? '0', 10) || 0;
   } catch {
     return 0;
   }
@@ -42,14 +44,14 @@ function readBest() {
 
 function saveBest(value) {
   try {
-    window.localStorage.setItem(BEST_KEY, String(value));
+    window.localStorage.setItem(bestKey(world.state.mode), String(value));
   } catch {
     // Storage can be off (private windows): the best then lasts this visit.
   }
 }
 
 function runShot(name) {
-  const scene = stageShot(name, world, params.get('hull') || undefined);
+  const scene = stageShot(name, world, params.get('hull') || undefined, params.get('mode') || 'endless');
   let painted = 0;
   function paint() {
     renderer.draw(world.state, scene.screen, scene.best);
@@ -57,7 +59,7 @@ function runShot(name) {
     if (painted < 2) requestAnimationFrame(paint);
     else {
       const s=world.state;
-      window.__shotInfo = {hull:s.hull,boss:s.rift?.kind==='citadel'?'citadel':s.rift?'reaper':null,pickups:s.powerups.map(p=>({kind:p.kind,x:p.x,y:p.y})),citadelsDown:s.citadelsDown,stasisTaken:s.stasisTaken,fluxTaken:s.fluxTaken,gate:s.rift?.gates,wave:s.wave,score:s.score,lives:s.lives,phase:s.rift?.phase,storm:s.stormTime,enemies:s.enemies.length,enemyKinds:s.enemies.map(e=>e.name),bullets:s.bullets.length,time:s.time,refit:s.refit,upgrades:s.upgrades,refitsTaken:s.refitsTaken,bossesDown:s.bossesDown,reward:s.reward,kills:s.kills,grazes:s.grazes,storms:s.storms,returned:s.returned,splits:s.splits,screen:scene.screen};
+      window.__shotInfo = {hull:s.hull,mode:s.mode,timeLeft:s.timeLeft,timeExpired:s.timeExpired,wardensDown:s.wardensDown,pulses:s.rift?.pulses,mines:s.mines,boss:s.rift?(s.rift.kind||'reaper'):null,pickups:s.powerups.map(p=>({kind:p.kind,x:p.x,y:p.y})),citadelsDown:s.citadelsDown,stasisTaken:s.stasisTaken,fluxTaken:s.fluxTaken,gate:s.rift?.gates,wave:s.wave,score:s.score,lives:s.lives,phase:s.rift?.phase,storm:s.stormTime,enemies:s.enemies.length,enemyKinds:s.enemies.map(e=>e.name),bullets:s.bullets.length,time:s.time,refit:s.refit,upgrades:s.upgrades,refitsTaken:s.refitsTaken,bossesDown:s.bossesDown,reward:s.reward,kills:s.kills,grazes:s.grazes,storms:s.storms,returned:s.returned,splits:s.splits,screen:scene.screen};
       window.__shotReady = true;
       // Developer capture can hand a legitimately reached scene back to live
       // controls, to verify selection, resuming, and restart in the browser.
@@ -83,10 +85,11 @@ function runGame(initialScene = null) {
     audio.unlock();
     audio.startMusic();
     world.reset(false, HULLS[world.state.selectedHull].id);
+    best=readBest();
     accumulator = 0;
     pendingBomb = false;
     screen = SCREEN_PLAY;
-    announce(`Playing. ${LIVES} lives. Wave 1. ${HULLS[world.state.selectedHull].name} hull.`);
+    announce(`Playing. ${LIVES} lives. Wave 1. ${HULLS[world.state.selectedHull].name} hull. ${modeFor(world.state).name} mode.`);
   }
 
   function endGame() {
@@ -128,6 +131,11 @@ function runGame(initialScene = null) {
       return;
     }
     if (screen === SCREEN_TITLE) {
+      if(actions & ACTION_MODE){
+        world.state.selectedMode=world.state.selectedMode==='endless'?'blitz':'endless';
+        best=readBest(world.state.selectedMode);
+        announce(`${world.state.selectedMode.toUpperCase()} selected. Press Space to launch.`);
+      }
       let selected = world.state.selectedHull;
       if (actions & ACTION_CARD_LEFT) selected = (selected + 2) % 3;
       if (actions & ACTION_CARD_RIGHT) selected = (selected + 1) % 3;
@@ -136,6 +144,8 @@ function runGame(initialScene = null) {
       if (actions & ACTION_CARD_3) selected = 2;
       if (actions & ACTION_POINTER) {
         const p = readControl().pointer;
+        const mode=p?modeAtPoint(p.x,p.y):-1;
+        if(mode>=0){world.state.selectedMode=MODES[mode].id;best=readBest(world.state.selectedMode);announce(`${MODES[mode].name} selected. Press Space to launch.`);return;}
         const card = p ? hullAtPoint(p.x, p.y) : -1;
         if (card >= 0) {
           world.state.selectedHull = card;

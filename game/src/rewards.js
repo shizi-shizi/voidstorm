@@ -16,9 +16,9 @@ export function bankWaveClear(state) {
   return points;
 }
 
-export function bankBombClear(state, hulls, shots, points) {
+export function bankBombClear(state, hulls, shots, points, mines = 0) {
   // Half-value hull points are already paid while the bomb removes enemies.
   state.reward = { kind: 'bomb', title: 'BOMB CLEAR', points,
-    lines: [`${hulls} HULLS CLEARED   /   ${shots} SHOTS ERASED`, 'HALF-VALUE SALVAGE · SPLITTERS CANNOT FRACTURE'], timer: 2.0 };
+    lines: [`${hulls} HULLS CLEARED   /   ${shots} SHOTS ERASED${mines?`   /   ${mines} MINES DEFUSED`:""}`, 'HALF-VALUE SALVAGE · SPLITTERS CANNOT FRACTURE'], timer: 2.0 };
   state.bombClears++;
 }

@@ -1,7 +1,9 @@
-// Alternate real encounters: Reaper on waves 3/9/15; Citadel on 6/12/18.
+// Three real encounters rotate every third wave: Reaper, Citadel, Warden.
 import { createRift, riftTargets, stepRift, hitRift } from './rift.js';
 import { createCitadel, citadelTargets, stepCitadel, hitCitadel } from './citadel.js';
-export function createBoss(wave) { return wave % 6 === 0 ? createCitadel(wave) : createRift(wave); }
-export function bossTargets(b) { return b?.kind === 'citadel' ? citadelTargets(b) : riftTargets(b); }
-export function stepBoss(state, ...args) { return state.rift?.kind === 'citadel' ? stepCitadel(state, ...args) : stepRift(state, ...args); }
-export function hitBoss(state, ...args) { return state.rift?.kind === 'citadel' ? hitCitadel(state, ...args) : hitRift(state, ...args); }
+import { createWarden, wardenTargets, stepWarden, hitWarden } from './warden.js';
+const encounters={citadel:[citadelTargets,stepCitadel,hitCitadel],warden:[wardenTargets,stepWarden,hitWarden],reaper:[riftTargets,stepRift,hitRift]};
+export function createBoss(wave){return [createRift,createCitadel,createWarden][(Math.floor(wave/3)-1)%3](wave);}
+export function bossTargets(b){return encounters[b?.kind||'reaper'][0](b);}
+export function stepBoss(s,...args){return encounters[s.rift?.kind||'reaper'][1](s,...args);}
+export function hitBoss(s,...args){return encounters[s.rift?.kind||'reaper'][2](s,...args);}

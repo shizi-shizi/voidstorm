@@ -13,6 +13,7 @@ export const ACTION_CARD_2 = 128;
 export const ACTION_CARD_3 = 256;
 export const ACTION_POINTER = 512;
 export const ACTION_HANGAR = 1024;
+export const ACTION_MODE = 2048;
 
 const LEFT = new Set(['ArrowLeft', 'KeyA']);
 const RIGHT = new Set(['ArrowRight', 'KeyD']);
@@ -50,6 +51,8 @@ export function createInput(canvas) {
       if (!event.repeat) actions |= ACTION_BOMB;
     } else if (MUTE.has(event.code)) {
       if (!event.repeat) actions |= ACTION_MUTE;
+    } else if (event.code === 'Tab') {
+      if (!event.repeat) actions |= ACTION_MODE;
     } else if (event.code === 'KeyH') {
       if (!event.repeat) actions |= ACTION_HANGAR;
     } else if (/^(Digit|Numpad)[123]$/.test(event.code)) {

@@ -1,3 +1,4 @@
+import { pulseDanger } from './warden.js';
 import { hullFor, HULLS } from './hulls.js';
 // Browser screenshot scenes, reached by applying controls to the real game.
 // No spawned props, edited scores, extra lives or invulnerability. A seeded
@@ -37,6 +38,17 @@ export function autopilot(s, lookAhead = 220, chase = true) {
     for(const g of s.rift?.gates||[]){
       if(g.age>.4&&g.age<2.45&&Math.abs(x-g.gapX)>g.gapWidth/2-30)cost+=400;
     }
+    for(const pulse of s.rift?.pulses||[]){
+      for(const t of [.15,.45,.8]){
+        const nx=p.x+Math.max(-hullFor(s).speed*t,Math.min(hullFor(s).speed*t,x-p.x));
+        const future={...pulse,age:pulse.age+t,radius:pulse.radius+Math.max(0,pulse.age+t-1.15)*145-Math.max(0,pulse.age-1.15)*145};
+        if(pulseDanger(future,nx,p.y,40))cost+=420;
+      }
+    }
+    for(const m of s.mines||[]){
+      const d=Math.hypot(x-(m.x+m.vx*.4),p.y-(m.y+m.vy*.4));
+      if(d<95)cost+=(95-d)*4;
+    }
     if(offset===0)currentDanger=cost;
     if(cost<bestCost){bestCost=cost;bestX=x;}
   }
@@ -44,11 +56,12 @@ export function autopilot(s, lookAhead = 220, chase = true) {
     bomb:p.bombs>0&&p.invuln<=0&&((currentDanger>130&&bestCost>50)||(s.rift&&s.waveAge>18&&s.waveAge%12<STEP&&Math.abs(p.x-target)<150))};
 }
 
-export function stageShot(name, world, hull) {
-  world.reset(false, hull);
+export function stageShot(name, world, hull, mode='endless') {
+  world.reset(false, hull, mode);
+  world.state.selectedMode=world.state.mode;
   world.state.selectedHull = Math.max(0, HULLS.findIndex(h => h.id === world.state.hull));
   let bestState=null, bestQuality=-Infinity, ended=false;
-  if(!['play','power','core','citadel','refit','clear','end'].includes(name)){
+  if(!['play','power','core','citadel','warden','blitz','refit','clear','end'].includes(name)){
     return {screen:SCREEN_TITLE,best:0};
   }
   for(let i=0;i<60*240;i++){
@@ -59,7 +72,7 @@ export function stageShot(name, world, hull) {
     }
     // End shot: fly the same pilot for a run, then stop dodging. Death is
     // actual collision damage; no lives or result fields are fabricated.
-    const control=name==='end'&&s.time>120?{dx:0,dy:0,pointer:null,bomb:false}:autopilot(s,220,name!=='play'||s.wave<4);
+    const control=name==='end'&&s.time>180?{dx:0,dy:0,pointer:null,bomb:false}:autopilot(s,220,name!=='play'||s.wave<4);
     const events=world.step(STEP,control);
     if(events&EVENT_OVER){ended=true;break;}
     if(name==='clear'&&s.reward?.kind==='wave'&&s.wave>=4&&s.reward.timer>1.8&&s.reward.timer<2.4&&s.refitsTaken>0&&s.player.invuln<=0){
@@ -79,18 +92,21 @@ export function stageShot(name, world, hull) {
         (e.y>355||Math.abs(e.x-s.rift.x)>350)&&!s.enemies.some(other=>other!==e&&Math.hypot(other.x-e.x,other.y-e.y)<85));
       quality=Math.min(hostile,100)*.9+inView*2+70+(s.combo===8?14:0)+clearSplitters.length*110+(s.refitsTaken>0?20:0);
     }
-    if(name==='citadel'&&s.rift?.kind==='citadel'&&s.rift.y>=240&&s.rift.hp>35&&s.rift.open&&s.player.stasisUntil>s.time&&s.stormTime>.6&&s.rift.gates.some(g=>g.age>1.4&&g.age<2.45)){
+    if((name==='citadel'||name==='blitz')&&s.rift?.kind==='citadel'&&s.rift.y>=240&&s.rift.hp>35&&s.rift.open&&(name==='blitz'||s.stormTime>.6)&&s.rift.gates.some(g=>g.age>1.4&&g.age<2.45)){
       const gates=s.rift.gates.some(g=>g.age>.4&&g.age<2.45);
       const cells=s.powerups.filter(p=>['stasis','flux'].includes(p.kind)&&p.y>360&&p.y<590&&Math.abs(p.x-s.player.x)>70);
       quality=Math.min(hostile,90)*.9+inView*3+(s.stormTime>.5?65:0)+(gates?100:0)+cells.length*70+
         (s.rift.open?25:0)+(s.player.stasisUntil>s.time?70:0)+(s.player.fluxUntil>s.time?50:0)+(s.lives===3?35:0);
+    }
+    if(name==='warden'&&s.rift?.kind==='warden'&&s.rift.y>=320&&s.rift.hp>25&&s.mines.some(m=>m.y>320&&m.y<610)&&s.rift.pulses.some(p=>p.age>1.2&&p.radius>205&&p.radius<375)){
+      quality=inView*4+Math.min(hostile,65)*.7+(s.stormTime>.6?70:0)+(s.rift.phase==='collapse'?35:0)+s.mines.filter(m=>m.y>360&&m.y<590).length*35+(s.lives===3?30:0);
     }
     if(name==='core'&&Number.isFinite(quality)){
       quality+=s.powerups.filter(p=>['stasis','flux'].includes(p.kind)&&p.y>340&&p.y<590).length*70;
     }
     if(quality>bestQuality&&!(s.reward?.timer>0)&&s.bannerTimer<.12&&s.flash<.05&&s.player.invuln<=0){bestQuality=quality;bestState=structuredClone(s);}
     // Avoid searching repeat encounters once the first engine is dead.
-    if(s.wave>(name==='citadel'?6:name==='core'?3:name==='play'||name==='clear'?5:3)&&name!=='end')break;
+    if(s.wave>(name==='warden'?9:name==='citadel'||name==='blitz'?6:name==='core'?3:name==='play'||name==='clear'?5:3)&&name!=='end')break;
   }
   if(name==='end')return {screen:ended?SCREEN_OVER:SCREEN_PLAY,best:world.state.score};
   if(!bestState)throw new Error(`No eligible ${name} scene for this seed`);

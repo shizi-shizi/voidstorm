@@ -13,6 +13,9 @@ import { fractureSplitter, stepSplitter } from './splitter.js';
 import { bankBombClear, bankWaveClear } from './rewards.js';
 import { hullFor, HULLS } from './hulls.js';
 import { applyPickup, DROP_KINDS, stasisActive } from './pickups.js';
+import { MODES, modeFor } from './modes.js';
+import { sectorFor } from './sectors.js';
+import { stepMines, hitMine } from './mines.js';
 
 export const EVENT_HIT = 1;
 export const EVENT_OVER = 2;
@@ -49,8 +52,10 @@ export function buildWaveList(wave, random) {
 
 export function createWorld(random, audio) {
   const state = {
+    mode:'endless', selectedMode:'endless', timeLeft:0, timeExpired:false,
     hull: HULLS[0].id, selectedHull: 0, stasisTaken: 0, fluxTaken: 0,
     player: { x: FIELD.width / 2, y: FIELD.height - 90, invuln: 0, spreadUntil: 0, rapidUntil: 0, stasisUntil: 0, fluxUntil: 0, shield: false, shieldCells: 0, bombs: PLAYER.maxBombs, fireTimer: 0 },
+    mines:[], mineClock:1.5, minesLaid:0, minesDefused:0,
     enemies: [],
     bullets: [],
     particles: [],
@@ -71,7 +76,7 @@ export function createWorld(random, audio) {
     grazes: 0,
     rift: null, storm: 0, stormTime: 0, storms: 0, returned: 0, reactorsDown: 0,
     hitReason: '', damageTimer: 0, rings: [], beamTick: 0, waveAge: 0, formation: 0,
-    bossesDown: 0, citadelsDown: 0, upgrades: emptyBuild(), refit: null, refitsTaken: 0, lastRefit: null,
+    bossesDown: 0, citadelsDown: 0, wardensDown: 0, upgrades: emptyBuild(), refit: null, refitsTaken: 0, lastRefit: null,
     pendingFragments: [], splits: 0, seekersDown: 0,
     reward: null, wavesCleared: 0, clearBonusTotal: 0, bombClears: 0, waveLifeLost: 0, waveStart: { lives: 3, grazes: 0 },
     time: 0,
@@ -95,6 +100,9 @@ export function createWorld(random, audio) {
   }
 
   function addFloat(x, y, text, colour) {
+    if(modeFor(state).multiplier>1){
+      text=text.replace(/\+(\d+)/g,(_,n)=>`+${Number(n)*modeFor(state).multiplier}`);
+    }
     if (state.floats.length < 12) state.floats.push({ x, y, text, colour, life: 0.8 });
   }
 
@@ -192,6 +200,7 @@ export function createWorld(random, audio) {
     const player = state.player;
     if (player.bombs <= 0) return 0;
     player.bombs -= 1;
+    const mines=state.mines.length;
     const hulls = state.enemies.length, shots = state.bullets.filter(b => !b.friendly && !b.dead).length;
     let salvage = 0;
     state.flash = 0.8;
@@ -202,8 +211,10 @@ export function createWorld(random, audio) {
       const points = Math.floor((enemy.score * state.combo) / 2);
       state.score += points; salvage += points;
     }
+    for(const m of state.mines){spawnParticles(m.x,m.y,'#ffd58c',12,200);state.minesDefused++;state.score+=150*state.combo;salvage+=150*state.combo;}
+    state.mines=[];
     state.enemies = [];
-    if (hulls || shots) bankBombClear(state, hulls, shots, salvage);
+    if (hulls || shots || mines) bankBombClear(state, hulls, shots, salvage, mines);
     if (state.rift) {
       // Bombs buy space and crack armour; a full boss still needs flying.
       for (const t of riftTargets(state.rift)) hitRift(state, t.x, t.y, 1, 16, spawnParticles, () => audio.explosion(true));
@@ -216,6 +227,7 @@ export function createWorld(random, audio) {
 
   function startWave() {
     state.wave += 1;
+    state.mineClock=1.5;
     state.waveAge = 0;
     state.waveStart = { lives: state.lives, grazes: state.grazes };
     state.waveLifeLost = 0;
@@ -227,7 +239,7 @@ export function createWorld(random, audio) {
     state.spawnQueue = buildWaveList(state.wave, random);
     state.waveState = 'intro';
     state.waveTimer = 1.6;
-    state.banner = state.rift ? (state.rift.kind === 'citadel' ? 'HEX CITADEL · TRACK THE APERTURE' : 'RIFT REAPER · BREAK BOTH REACTORS') : `WAVE ${state.wave} · ${state.wave % 3 === 2 ? 'CROSSFIRE' : 'SWARM INBOUND'}`;
+    state.banner = state.rift ? (state.rift.kind === 'warden' ? 'ORBITAL WARDEN · FOLLOW THE GOLD DRIVE' : state.rift.kind === 'citadel' ? 'HEX CITADEL · TRACK THE APERTURE' : 'RIFT REAPER · BREAK BOTH REACTORS') : `${sectorFor(state.wave).name} · WAVE ${state.wave}${state.wave>=7?' · DRIFT MINES':''}`;
     state.bannerTimer = 1.6;
   }
 
@@ -344,6 +356,7 @@ export function createWorld(random, audio) {
           if (enemy.hp <= 0 && !enemy.dead) { enemy.dead = true; awardKill(enemy); }
         }
       }
+      for(const m of state.mines){if(!m.dead&&m.y<player.y&&Math.abs(m.x-player.x)<24+STORM.beamWidth/2)hitMine(state,m.x,m.y,0,3,spawnParticles);}
       for (const t of riftTargets(state.rift)) {
         if (Math.abs(t.x - player.x) < t.radius + STORM.beamWidth / 2) hitRift(state, t.x, t.y, 0, 3, spawnParticles, () => audio.explosion(true));
       }
@@ -351,6 +364,7 @@ export function createWorld(random, audio) {
     // Player bullets vs enemies.
     for (const bullet of state.bullets) {
       if (!bullet.friendly || bullet.dead) continue;
+      if(hitMine(state,bullet.x,bullet.y,bullet.radius,1,spawnParticles)){bullet.dead=true;continue;}
       if (hitRift(state, bullet.x, bullet.y, bullet.radius, 1, spawnParticles, () => audio.explosion(true))) {
         bullet.dead = true; continue;
       }
@@ -463,7 +477,9 @@ export function createWorld(random, audio) {
       return chosen;
     },
     /** Reset for a new game; `attract` runs the title-screen demo. */
-    reset(attract, hull = state.hull) {
+    reset(attract, hull = state.hull, mode = state.selectedMode) {
+      state.mode = !attract && MODES.some(m=>m.id===mode) ? mode : 'endless';
+      state.timeLeft = modeFor(state).duration; state.timeExpired = false;
       state.hull = HULLS.some(h => h.id === hull) ? hull : HULLS[0].id;
       state.player.x = FIELD.width / 2;
       state.player.y = FIELD.height - 90;
@@ -476,6 +492,7 @@ export function createWorld(random, audio) {
       state.player.bombs = PLAYER.maxBombs;
       state.player.fireTimer = 0;
       state.enemies = [];
+      state.mines = []; state.mineClock = 1.5; state.minesLaid = 0; state.minesDefused = 0;
       state.bullets = [];
       state.particles = [];
       state.powerups = [];
@@ -490,7 +507,7 @@ export function createWorld(random, audio) {
       state.grazes = 0;
       state.rift = null; state.storm = 0; state.stormTime = 0; state.storms = 0; state.returned = 0; state.reactorsDown = 0;
       state.damageTimer = 0; state.hitReason = ''; state.rings = []; state.waveAge = 0; state.beamTick = 0; state.formation = 0; state.spawnTimer = 0;
-      state.bossesDown = 0; state.citadelsDown = 0;
+      state.bossesDown = 0; state.citadelsDown = 0; state.wardensDown = 0;
       state.upgrades = emptyBuild(); state.refit = null; state.refitsTaken = 0; state.lastRefit = null;
       state.pendingFragments = []; state.splits = 0; state.seekersDown = 0;
       state.reward = null; state.wavesCleared = 0; state.clearBonusTotal = 0; state.bombClears = 0;
@@ -512,7 +529,12 @@ export function createWorld(random, audio) {
      * Returns an EVENT_* bitmask for sounds and announcements.
      */
     step(dt, control) {
-      if (state.refit || state.lives <= 0) return 0;
+      if (state.refit || state.lives <= 0 || state.timeExpired) return 0;
+      const scoreBefore=state.score, rewardBefore=state.reward;
+      if(state.mode==='blitz'){
+        state.timeLeft=Math.max(0,state.timeLeft-dt);
+        if(state.timeLeft<=0){state.timeExpired=true;state.hitReason='BLITZ TIME COMPLETE';return EVENT_OVER;}
+      }
       state.time += dt;
       state.waveAge += dt;
       let events = 0;
@@ -528,10 +550,11 @@ export function createWorld(random, audio) {
         state.spawnTimer -= dt;
         if (state.spawnQueue.length > 0 && state.spawnTimer <= 0) {
           spawnEnemy(state.spawnQueue.shift());
-          state.spawnTimer = WAVE.spawnInterval * (0.7 + random() * 0.6);
+          state.spawnTimer = WAVE.spawnInterval * modeFor(state).spawnScale * (0.7 + random() * 0.6);
         } else if (state.spawnQueue.length === 0 && state.enemies.length === 0 && !state.rift) {
           state.waveState = 'clear';
-          state.waveTimer = 2.8;
+          state.mines=[];
+          state.waveTimer = state.mode==='blitz'?1.8:2.8;
           bankWaveClear(state);
           audio.waveClear();
           events |= EVENT_WAVE;
@@ -543,6 +566,7 @@ export function createWorld(random, audio) {
       stepRift(state, dt, (x,y,vx,vy,colour) => {
         if (state.bullets.length < POOL.bullets) state.bullets.push({x,y,vx,vy,colour,friendly:false,radius:5,grazed:false});
       }, spawnParticles, audio.powerup);
+      stepMines(state,dt,random,(x,y,vx,vy,colour)=>{if(state.bullets.length<POOL.bullets)state.bullets.push({x,y,vx,vy,colour,friendly:false,radius:5,grazed:false});},spawnParticles);
       stepStorm(state, dt, spawnParticles, audio.riftBreak);
       // The engine keeps escort wings arriving; phase two stays a fight.
       if (state.rift && state.rift.y >= 220 && state.waveAge % 7 < dt && state.enemies.length < 8) {
@@ -554,6 +578,17 @@ export function createWorld(random, audio) {
       updateParticles(dt);
       if (state.pendingHit) events |= damagePlayer();
       if (state.pendingPowerup) events |= EVENT_POWERUP;
+      const multiplier=modeFor(state).multiplier;
+      if(multiplier>1){
+        state.score=scoreBefore+(state.score-scoreBefore)*multiplier;
+        // Receipts report the amount actually banked in this ruleset.
+        if(state.reward&&state.reward!==rewardBefore){
+          const base=state.reward.points;
+          state.reward.points*=multiplier;state.reward.title+=' · BLITZ ×2';
+          state.reward.lines=state.reward.lines.map(line=>line.replace(/\+([\d,]+)/g,(_,n)=>`+${(Number(n.replaceAll(',',''))*multiplier).toLocaleString('en-US')}`));
+          if(state.reward.kind==='wave')state.clearBonusTotal+=base*(multiplier-1);
+        }
+      }
       if (events & EVENT_OVER) { state.refit = null; return events; }
       return events;
     },
