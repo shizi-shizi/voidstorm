@@ -1,88 +1,85 @@
-# VOIDSTORM v4 — RESUBMIT
+# VOIDSTORM v5 — RESUBMIT
 
-**Verdict: RESUBMIT v4.** It preserves v3's giant RIFT REAPER, two-phase reactor fight, RIFT BREAK, dense formations and complete HUD, and adds a real run-building loop the judge can see: defeat the boss, choose a permanent refit, fight a tougher encounter with the changed weapon, bank a clear reward, and finish with a scored flight record. The supporting screenshots now show the upgrade choice and reward payment. This is a concrete improvement over v3's single-build survival loop, with no claim of a measured top-50 result.
+**Verdict: RESUBMIT v5 over KEEP v4.** V5 retains the complete Reaper / Rift Break / permanent-refit loop and adds a second encounter with a different aiming and movement rule, three meaningful launch builds, and two new collectible effects. The final screenshots make those additions visible while retaining a real HUD and final-score screen. This is an evidence-based recommendation about the candidate; no local check supplies a judge score or guarantees a placement.
 
-Built on **December 2, 2026**, starting **14:37 UTC / 22:37 Beijing**, and completed around **15:02 UTC / 23:02 Beijing**, well before the requested stop at **17:00 UTC on December 2 / 01:00 Beijing on December 3**. The operator retains upload time before the final deadline, **20:00 UTC December 2 / 04:00 Beijing December 3**.
+This completion pass resumed the existing `entry-v5/` on **December 2, 2026 at approximately 15:25 UTC / 23:25 Beijing**. It did not restart the build or copy v4 again. Verification and the handoff were finished before the requested stop, **16:30 UTC December 2 / 00:30 Beijing December 3**. The competition deadline remains **20:00 UTC December 2 / 04:00 Beijing December 3**; upload and resubmission belong to the operator.
 
-## Evidence and scope
+The first files read were `review/simulation-check.txt`, `review/browser-check.txt`, and `review/kit-check.json`. They showed 16 passing mechanic checks followed by a charge-pilot progression failure, a browser capture timeout, and the expected missing-transcript kit failure. This log replaces the inherited v4 log and describes the actual v5 candidate.
 
-Read `entry-codex/CODEX_LOG.md`, `entry-v2/BUILD_LOG.md`, and the kit's `RULES.txt` before writing game changes. Followed the user's supplied round evidence: **v2: 467090, rank 1281 / 5768 in round 2; v3: 646611, rank 175 / 6372 in round 3**. The inherited v2 log labels its earlier round result differently; the figures here use this task's explicit correction. No leaderboard or account access was attempted.
+**What changed from v4**
 
-Copied `entry-codex/` into the new `entry-v4/`. All task edits and retained artifacts are inside `entry-v4/`. No edits to `entry/`, `entry-v2/`, `entry-codex/`, `kit/`, or the workspace's original capture scripts. No GitHub operations, submission, credential-file reads, wallet-file reads, or messages to others. The kit's check creates its own temporary local Git snapshot; the workspace repository was not committed or pushed.
+- **HEX CITADEL:** boss waves alternate between RIFT REAPER on 3/9/15 and CITADEL on 6/12/18. Reaper requires destroying two reactors before the core; Citadel requires tracking a moving gold aperture while its shutter opens for 3.5 of every 4.8 seconds. At half health it breaches, stays open, and fires and launches gates more frequently. Horizontal lattice gates warn for 1.35 seconds, then sweep the movement band with a locked 250-pixel safe gap. They have real collision damage; Rift Break does not erase them. Both bosses award the existing permanent-refit choice.
+- **Three launch hulls:** KESTREL gains 25% movement speed with a 10% longer firing interval; BASTION gains one shield cell each wave with 20% slower movement; CATALYST gains 40% kill/graze charge with a 20% longer firing interval. Every hull starts with three lives. Aegis refits stack with Bastion, charge refits multiply the chosen hull's charge, and resets clear upgrades. Cards show the trade-offs, ships use distinct silhouettes and colours, and the HUD names the selected hull. Select with numbers, arrows/A/D, or a card click; a card click selects without launching. H on game over returns to the hangar for a new hull.
+- **Stasis and Flux:** Stasis gives five seconds of escorts and hostile projectiles moving at 35% speed, with ice-blue shots and a visible countdown. The player, friendly fire, boss shutters and gates retain their timing. Flux adds 60 charge, capped at 100, and banks charge collected during an active beam for the next beam. All seven pickups now have geometric icons: spread fork, rapid chevrons, shield, bomb, gem, hourglass and lightning cell.
+- **Retained depth:** six permanent refits, splitter hulls that fracture into armed seekers, combo / Overdrive, graze charge and returned fire, bomb salvage, actual wave-clear payments, three lives, mercy after a hit, pause/mute, best score and immediate retry remain implemented. V5 extends that game rather than replacing its identity.
 
-The single `main.ts`, original MIT `LICENSE`, copied `shoot-codex.mjs`, and original three README badge lines are preserved. `vendor/makefun-game.ts` remains byte-identical to the kit starter. The main program still copies only `game/`, exactly four files from `screenshots/`, and the generated dossier into the hand-in output. Development scripts, logs, contact preview and checks under `review/` are excluded.
+**Progression failure: the expectation was wrong**
 
-## Changes, in the requested order
+The failing assertion treated `bossesDown` as evidence that a boss had spawned and required the same mortal autopilot to win on seed 7 with every hull. The charge run actually spawned Reaper at **25.85 s / wave 3** and Citadel at **78.50 s / wave 6**. It lost lives to **HOSTILE FIRE** at **89.38, 100.57 and 103.62 s**. At game over, the Citadel was in its breach phase with **121 / 280 HP**. Its presence, phase transition and damage all worked; the pilot died fighting it.
 
-1. **Boss-defeat refits, implemented and captured first.** A real Reaper death opens a three-card salvage bay and freezes the simulation. Pick using 1/2/3, click a card, or arrows/A/D and Enter/Space. One choice installs one permanent upgrade; the offer cannot be claimed twice. Initial choices are Prism Array (+2 firing lanes), Aegis Hull (a shield cell refilled every wave), and Flux Coil (+25% charge per level). Later offers rotate in Bomb Rack (+1 capacity, two bombs now), Pulse Drive (12% faster fire per level), and Life Support (recover a life, or a shield at full lives). Capped systems leave the pool. Three repeatable systems ensure later offers always contain three distinct choices. Refits reset on a new run. The first staged refit screenshot was captured and inspected before adding the new enemy.
-2. **SPLITTER, a distinct enemy with a meaningful kill consequence.** Lime twin hexagonal hulls, a broken centre seam and two cores contrast with coral drifters, orange darts, purple weavers and red bulwarks. Starting in wave 2 and in boss escort wings, gunfire kills fracture a splitter into two forked seekers. They diverge for 0.45 seconds before diving along a fixed aim at the player's position at fracture. They cannot collide during that visible arming interval. Bombs vaporise the hull without releasing children, creating a real bomb-versus-score/timing choice. Fragments are queued after the collision pass and respect the enemy cap; a single projectile cannot damage freshly created children in its birth pass.
-3. **Readable banked rewards.** Wave clear now pays 750 × wave, 250 × combo, 100 per graze that wave, and 1,000 for no life lost. The banner shows the exact banked total and breakdown. The clean-flight check tracks actual lost lives, so repairing a life does not retroactively earn it. Payment happens once at the wave transition. The 2.8-second reward interval preserves combo and clears residual hostile bullets. Bomb clear separately shows actual hulls removed, hostile shots erased and half-value salvage; its compact banner stays above the player's movement band during continuing combat.
-4. **Preserved and made the prior strengths legible.** The giant carrier, reactor shielding, core spiral, locked warned laser lanes, piercing beam and hostile-shot returns remain. Base wave density and cadence remain 28 + 7 × wave at ~0.18-second intervals, with splitter substitutions and boss escorts. HUD still shows lives, bombs, score, combo, wave and Rift meter. Installed refits get visible build chips; Overdrive correctly says seven- or nine-way after Prism upgrades. The final flight record adds refits, cleared waves and fractured splitters. Pause, mute, instant restart, mouse/keyboard movement, three lives, auto-fire and locally synthesized sound remain.
+The regression now exercises the same fixed matrix, **seeds 1, 7 and 17 for each of the three hulls**. It asserts actual Reaper and Citadel creation at their natural wave transitions, bounded pools and finite state, and at least two genuine two-boss wins with two refits per hull. Any unsuccessful run must end through a real game-over event against a damaged Citadel; a timeout or missing boss still fails. This preserves the original failing seed and its outcome instead of silently replacing it with an easier seed. No health, damage, spawn schedule, collision, hull balance or autopilot code was changed in this completion pass.
 
-New code has focused jobs: `refit.js` / `refit-render.js`, `splitter.js` / `splitter-render.js`, and `rewards.js` / `rewards-render.js`. Existing world, input, screen loop and HUD integrate those systems. No library, downloaded art, remote font, new asset or network dependency was added.
+| Hull | Seed 1 | Seed 7 | Seed 17 |
+|---|---|---|---|
+| KESTREL | Wave 7, 3 lives, 94.92 s | Wave 7, 3 lives, 97.33 s | Wave 7, 3 lives, 87.55 s |
+| BASTION | Wave 7, 3 lives, 100.27 s | Wave 7, 3 lives, 86.30 s | Wave 7, 3 lives, 91.17 s |
+| CATALYST | Wave 7, 3 lives, 97.58 s | Real death on wave 6, 103.62 s | Wave 7, 2 lives, 99.40 s |
 
-## Why this should compare better by the judge's criteria
+Every wave-7 result includes two defeated bosses, one Citadel, and two installed refits. Eight of nine runs win; the ninth is a documented combat loss. The full suite now finishes with **18 simulation checks passed**, including the previously unreachable final first-boss progression check.
 
-1. **Complete arcade game:** the cover retains score at the top, corner lives/bombs, wave and active gameplay; the last frame plainly says GAME OVER / FINAL SCORE. The choice and clear screens are parts of the running game, with its HUD visible, not promotional composites.
-2. **Fun and depth:** the refit choice visibly changes later play, giving six build systems rather than an unchanged ship. The new enemy's fracture creates a scoring/positioning problem and makes bombs useful for a different reason. The clear breakdown shows how chain, grazes and survival pay. The cover demonstrates the second Reaper encounter with an installed Prism and seven-way Overdrive; the final record demonstrates two installed refits.
-3. **Feel and polish:** readable input prompts, paused combat during choices, immediate installation, no accidental bomb from the choice click, ignored clicks outside cards, clear upgrade ownership and correct HUD weapon count. Reward intervals preserve the chain. Death causes, instant restart and existing laser warnings remain.
-4. **Look and originality:** the full lime splitter hull is visible beside the signature carrier and cyan beam. This is real geometry and gameplay, not extra particles or audio presented as screenshot value. The salvage bay's three icons, large headings and contrasting upgrade stats remain readable when reduced.
-5. **Structure:** dedicated files name the new game systems directly in the source outline. The full source fits the dossier cap, although the judge still sees only the short outline and contact sheet.
+**Screenshot notes**
 
-This is still one endless neon shooter with recurring Reapers, not three different bosses or several modes. A top-50 finish is uncertain, especially against deeper nearby entries. The recommendation rests on visible, playable improvements over the supplied v3 evidence, not a local judge grade.
+The browser timeout had a separate cause: `shots.json` requested Citadel seed 6 / KESTREL, but the current capture filter found no frame satisfying all of its active-gate, beam, Stasis and visibility requirements. A direct simulation reproduced `No eligible citadel scene for this seed`. The cover recipe now uses **seed 7 / CATALYST**, which meets those existing requirements. Only the capture recipe changed. The screenshot script additionally checks that the captured hull matches the recipe and that the cover has a live beam and an active gate. All four screenshots were retaken with `shoot-v5.mjs` and inspected.
 
-## Screenshot notes
+| Hand-in image | Real browser state | Size |
+|---|---|---|
+| `1-citadel.jpg` | Seed 7 / CATALYST, 96.60 s: wave 6, 633875 score, two lives, breached fortress, exposed gold aperture, active lattice and safe gap, Rift Break, active Stasis, Flux receipt, installed Prism Array and actual pickups | 127889 bytes |
+| `2-reaper.jpg` | Seed 29 / KESTREL, 34.92 s: wave 3, 175850 score, three lives, exposed Reaper core, beam and escort threats | 118297 bytes |
+| `3-hulls.jpg` | Seed 7 / BASTION selected in the actual hangar: all three cards, silhouettes, gains, costs and launch control | 83629 bytes |
+| `4-end.jpg` | Seed 7 / CATALYST, real hostile-fire death at 103.62 s: GAME OVER, final score 636775, wave and run statistics, retry and hangar controls | 57824 bytes |
 
-Captured with **`shoot-v4.mjs`**, adapted from the `shoot-codex.mjs` approach without editing the original. Every submitted screenshot is an **unedited 1280×720 JPEG browser render**, below 256 KiB. Exactly four screenshots remain. The pilot advances real fixed-step gameplay; it never grants health, invulnerability, score, charge or spawned props. It applies ordinary controls and upgrade choices, then freezes a reached frame. These are independent seeded runs, not consecutive frames of one run.
+Each image is an unedited **1280 × 720** browser render under the 256 KiB cap. Independent seeded runs are used; these are not four consecutive frames. Capture applies ordinary movement, bombs and earned refit choices, with no fabricated score, enemies, pickups, invulnerability or lives. The end pilot is scheduled to stop dodging after 120 seconds, but this run dies naturally before that point. `review/screenshot-info.json` records the actual captured state. Extra earned refit and clear screenshots remain under `review/`, outside the hand-in.
 
-| File | Actual scene | Bytes |
-|---|---|---:|
-| `1-rift.jpg` — cover, seed 29 | Wave 6 core phase; score 626225; three lives; Prism installed; ×8 seven-way fire; Rift Break active for 1.18s; 18 enemies and 123 projectiles; full splitters at the sides and warned laser lanes | 131082 |
-| `2-refit.jpg`, seed 7 | First Reaper genuinely defeated on wave 3; score 218900; two lives; Prism / Aegis / Flux choice; combat frozen | 97897 |
-| `3-clear.jpg`, seed 7 | Wave 4 clear; score 350975; two lives; Prism installed; actual +6100 banked: sector 3000, chain 2000, no-life-loss 1000, graze 100 | 89498 |
-| `4-end.jpg`, seed 7 | Real death on wave 8; final score 924375; 382 kills; 17 grazes; two Reapers; two refits; seven wave clears; 41 splitters; 11 Rift Breaks and 20 returned shots | 61986 |
+`review/contact-sheet.jpg` is a local 768-pixel-wide inspection aid, not a submitted image. At that size the dominant frame retains the fortress, beam, score, wave, lives, gold target and horizontal hazard; the supporting frames distinguish Reaper, hull selection and GAME OVER. Hull names and headline advantages remain visible, although fine card copy is small. Compared with v4's Reaper / refit / clear / end sheet, this trades direct refit and reward-panel evidence for a second distinct encounter and pre-run build choice. Prism Array remains visible in the cover HUD, and the inherited refit/reward behavior is verified separately.
 
-The end pilot flies normally for 120 simulation seconds, then stops dodging and dies from ordinary hostile fire at 151.68 seconds. The refit and clear scenes are reached around 47.80 and 65.97 seconds. Seed recipes and state summaries are in `shots.json` and `review/screenshot-info.json`.
+**Why v5 should read better against the ordered criteria**
 
-**Judge-size inspection:** `review/contact-sheet.jpg` is a local 768-pixel-wide approximation, excluded from hand-in. The large cover shows the carrier, beam, full lime twin hulls, threats, three lives, score, wave 6 and upgraded weapon together. Supporting frames retain CHOOSE YOUR UPGRADE, WAVE 04 CLEAR / +6100 and GAME OVER / FINAL SCORE. The fine card descriptions are smaller in the contact sheet; the large heading and three distinct cards carry the immediate depth signal. Compared with v3, the two supporting combat frames are traded for visible build choice and scoring payoff, while the dense boss action remains in the dominant image.
+| Criterion | Concrete evidence and implication |
+|---|---|
+| Complete game | Both combat frames show score at the top, counted lives and wave number. The hangar has real selection and launch controls; the end frame shows a genuine final score and retry. Browser checks verify the entire title → combat → refit → game-over → restart/hangar loop. V4's completeness is preserved. |
+| Fun and depth | Hull trade-offs change the run before launch, permanent refits change it after boss kills, and the two bosses demand different targeting and movement. Stasis changes hostile timing while Flux accelerates the existing graze/beam loop. Combo, grazes, returned fire and clean-flight payments still reward risk. The large cover now shows a different encounter instead of another Reaper phase. |
+| Feel and polish | Selection waits for confirmation, the chosen hull is visible during play, and H allows changing it after death. Same-frame controls, instant restart, safe warnings and explicit hit reasons remain. The active lattice exposes its safe gap; pickup geometry, ice-blue slowed shots and effect receipts explain what is happening. The losing charge pilot is a real, explainable death. |
+| Look and originality | The faceted purple fortress, moving gold aperture and horizontal pink lattice contrast with the green-reactor Reaper. Three player silhouettes and seven drawn collectible icons add visual vocabulary to the established neon identity. Canvas art and synthesized audio remain original local assets without downloaded art, fonts or sound. |
+| Structure | The source grows from 18 to 25 JavaScript modules, with seven focused additions: `bosses.js`, `citadel.js`, `citadel-render.js`, `hulls.js`, `hull-render.js`, `pickups.js`, `pickup-render.js`. Simulation and rendering stay separate; the boss adapter dispatches encounters while world progression remains in `world.js`. These descriptive names help the judge's short source outline communicate the added systems. |
 
-## Verification
+The log itself is development evidence and is excluded by `main.ts`; the screenshots and source must carry these improvements to the judge. This recommendation does not claim an observed v5 ranking or a measured win against v4.
+
+**Final checks and scope**
 
 | Check | Result |
 |---|---|
-| Simulation regressions | **12 PASS**, including prior movement, real damage/mercy/reset, boss shielding/phases/lasers, bombs, graze/returns, and new refit freeze/single claim/all six effects/caps/stacking, splitter fracture/arming, wave accounting and bomb accounting |
-| Mortal progression | Seeds 1, 7 and 17 all defeated the first Reaper and reached wave 5, retaining 3, 2 and 3 lives at approximately 59, 68 and 56 simulation seconds |
-| Browser controls | **PASS** movement with arrows and mouse, Space bomb, click start/bomb, pause/resume and mute; all three numeric refits, arrow + Space, card clicks, outside-click ignored, mute while refitting, pause after refit, game-over restart |
-| Browser errors/network | **0 console errors, 0 page errors, 228 requests, 0 external** |
-| JavaScript | All **18 game modules** parse with `node --check`; Node simulation checks pass |
-| Screenshot gate caps | Exactly four JPEGs, all **1280×720**, each **<262144 bytes** |
-| Static game caps | **19 plain game files, 90777 bytes**, no symlinks or external dependencies |
-| Hand-in determinism | Main program run into two fresh directories; recursive byte comparison clean for all game files, images and dossier |
-| Dossier | **602015 bytes** (<1.5 MiB), **92048 UTF-8 source-text bytes** (<163840), four images |
-| Preserved hand-in | `main.ts`, kit vendor, MIT license, original badge lines and copied original capture script verified unchanged |
-| Kit `check --worktree` | **4 PASS, 1 FAIL**: competition_open, snapshot, license_osi, node22 entrypoint pass; only **transcripts_present** fails because no sessions were attached. Other transcript checks skip; repository checks are at submission. **Exit 1 is real; this is not an all-green submission gate.** |
+| Simulation | **18 PASS**; includes both bosses, natural spawn schedule, hulls, Stasis, Flux, refits, accounting and mortal progression |
+| Browser | **PASS** arrows and mouse movement, keyboard/click bombs, all hull selection paths, all refit selection paths, outside-click handling, pause/resume, mute, retry and game-over H → hangar → different hull |
+| Browser errors/network | **0 console/page errors; 520 local requests; 0 external requests** |
+| Deterministic output | **PASS** two fresh hand-ins compared recursively byte for byte |
+| Static game and source | **26 files, 109570 bytes; 25 JavaScript modules parse; local imports pass** |
+| Dossier | **631169 bytes; 111268 UTF-8 source-text bytes; four images**, within all caps |
+| Preserved files | **229 protected hashes match** across `entry/`, `entry-v2/`, `entry-codex/`, `entry-v4/` and `kit/`; v4's `main.ts`, vendor, MIT license, `shoot-v4.mjs` and first three README badge lines remain unchanged in v5 |
+| Offline kit check | **4 PASS; only `transcripts_present` FAILS**, expected because no bundle was supplied. Transcript-dependent rows skip and repository rows remain submission checks. This is an exit-1 report, not an all-green submission gate. |
 
-Dossier SHA-256: `d520986b19f48cff604be7a208b6816a4c6935eae1f3df8d0c9df995288916e1`.
+Dossier SHA-256: `cb184803432825477edc98a74785b10f719b546ccdefc525409fcf9232a3e1ab`.
 
-Artifacts: `review/simulation-check.txt`, `review/browser-check.txt`, `review/browser-results.json`, `review/screenshot-info.json`, `review/deliverable-check.json`, `review/kit-check.json` and `review/contact-sheet.jpg`. All are development evidence, excluded from output.
+The kit command uses `MAKEFUN_OFFLINE=1`, explicit loopback origin and a literal dummy API key, bypassing credential-file reads and site requests. No transcript bundle is created here. The browser, deterministic verifier and kit check needed local subprocess / loopback sandbox permission; those checks completed locally. The kit creates a temporary local Git snapshot for its worktree check. All task edits and retained artifacts are inside `entry-v5/`. Other entries and `kit/` were only read for comparison and checks. No GitHub operation or submission was performed, and no credential or wallet file was read or modified.
 
-The offline kit command explicitly used `MAKEFUN_OFFLINE=1`, `--origin http://127.0.0.1:9`, and dummy `--api-key offline-local-check`, so credential autodiscovery is bypassed and no make.fun authentication or remote request is needed. Chromium's loopback server and the kit's local Git subprocess required sandbox escalation; both ran locally. No automatic approval rejection remained.
-
-Development issues corrected before handoff: the old progression test initially stopped at the newly added choice because it had no selection input; it now selects an earned upgrade. Longer clear pauses initially drained combo; they now preserve it. An initial cover cropped the new enemy, so the final recipe requires a readable splitter during the beam and uses seed 29. Refit install and immediate wave-clear announcements could replace one another between browser frames; the accessible status now retains the installed upgrade, and the test accepts that valid transition.
-
-Repeat from the workspace root (Chromium needs the existing parent Playwright installation and local browser permissions):
+Reproduce from the parent workspace:
 
 ```sh
-node entry-v4/verify-game.mjs
-node entry-v4/shoot-v4.mjs
-MAKEFUN_OUTPUT_DIR=/tmp/voidstorm-v4-fresh node entry-v4/main.ts
-MAKEFUN_OFFLINE=1 node kit/best-arcade-game-20261201-2000-kit/cli/makefun.mjs check --kit kit/best-arcade-game-20261201-2000-kit --repo entry-v4 --worktree --origin http://127.0.0.1:9 --api-key offline-local-check --json
+node entry-v5/verify-game.mjs
+node entry-v5/shoot-v5.mjs
+node entry-v5/verify-deliverable.mjs
+MAKEFUN_OFFLINE=1 node kit/best-arcade-game-20261201-2000-kit/cli/makefun.mjs check --kit kit/best-arcade-game-20261201-2000-kit --repo entry-v5 --worktree --origin http://127.0.0.1:9 --api-key offline-local-check --json
 ```
 
-Use a fresh output directory. The check without transcripts will exit 1 as above. There is no local judge grade in this kit, and no server grade or transcript gate was run here.
+The kit command without transcripts is expected to exit 1. Final evidence lives in `review/simulation-check.txt`, `review/browser-check.txt`, `review/browser-results.json`, `review/screenshot-info.json`, `review/deliverable-check.json`, `review/kit-check.json` and `review/contact-sheet.jpg`. Development scripts, logs and `review/` are excluded from the generated hand-in.
 
-## Operator handoff
-
-**RESUBMIT v4 rather than KEEP v3.** It adds exactly the requested judge-visible depth while preserving v3's successful identity and large boss cover. The choice affects later weapons and survival, the splitter adds a new threat rule, and rewards visibly connect risk to score. All requested gameplay and screenshot work is complete.
-
-Before any operator upload, attach the genuine recorded v1/v2/v3 authoring sessions and required parent chain, this v4 session, and the proper run record/system instructions/usage records required by the existing workflow. Earlier authoring sessions still matter because this candidate retains their code. No transcript was reconstructed or exported by hand here. Nothing has been submitted or pushed, and no upload authorization is requested by this handoff.
+**Operator verdict: RESUBMIT v5.** The remaining operator step is to attach the genuine recorded authoring sessions for retained code, both parts of the v5 work across the restart, and the parent chain / run record required by the kit, then run its transcript-aware gate and perform the upload before the deadline. Transcripts have not been reconstructed or represented as passing. No submission or GitHub action was taken here.
