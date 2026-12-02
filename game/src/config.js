@@ -22,6 +22,8 @@ export const ENEMIES = {
   dart: { hp: 1, radius: 20, score: 150, speed: 190, fire: 0, colour: '#ff9f1c' },
   weaver: { hp: 2, radius: 24, score: 250, speed: 110, fire: 1.2, colour: '#b388ff' },
   bulwark: { hp: 6, radius: 38, score: 500, speed: 42, fire: 1.8, colour: '#ff5252' },
+  splitter: { hp: 5, radius: 35, score: 450, speed: 64, fire: 0, colour: '#bcf573' },
+  seeker: { hp: 1, radius: 15, score: 125, speed: 225, fire: 0, colour: '#bcf573' },
 };
 
 export const BULLET = { playerSpeed: 820, enemySpeed: 260, radius: 6 };

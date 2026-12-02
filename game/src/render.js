@@ -5,10 +5,15 @@ import { overdriveActive } from './overdrive.js';
 import { drawRift } from './rift-render.js';
 import { riftHealth } from './rift.js';
 import { STORM } from './storm.js';
+import { bombCapacity, REFITS } from './refit.js';
+import { drawRefit } from './refit-render.js';
+import { drawSplitter } from './splitter-render.js';
+import { drawReward } from './rewards-render.js';
 export const SCREEN_TITLE = 0;
 export const SCREEN_PLAY = 1;
 export const SCREEN_PAUSED = 2;
 export const SCREEN_OVER = 3;
+export const SCREEN_REFIT = 4;
 const TAU = Math.PI * 2;
 
 function polygon(ctx, points, fill, stroke, width = 2) {
@@ -47,6 +52,7 @@ function drawShip(ctx, x,y, scale = 1, invuln = 0, time = 0) {
   ctx.restore();
 }
 function drawEnemy(ctx, e) {
+  if (e.name === 'splitter' || e.name === 'seeker') { drawSplitter(ctx, e); return; }
   const r = e.radius, c = ENEMIES[e.name].colour;
   ctx.save(); ctx.translate(e.x,e.y);
   ctx.shadowColor = c; ctx.shadowBlur = 10;
@@ -130,9 +136,10 @@ export function createRenderer(canvas) {
     for(const ring of s.rings){ctx.globalAlpha=ring.life;ctx.strokeStyle=ring.colour;ctx.lineWidth=3;ctx.beginPath();ctx.arc(ring.x,ring.y,ring.r,0,TAU);ctx.stroke();}ctx.globalAlpha=1;
     for(const p of s.particles){ctx.globalAlpha=Math.max(0,p.life/p.max);ctx.fillStyle=p.colour;ctx.fillRect(p.x-p.size/2,p.y-p.size/2,p.size,p.size);}ctx.globalAlpha=1;
     drawShip(ctx,s.player.x,s.player.y,1,s.player.invuln,s.time);
-    if(s.player.shield){ctx.strokeStyle='#72dcffaa';ctx.lineWidth=2;ctx.beginPath();ctx.arc(s.player.x,s.player.y,40,0,TAU);ctx.stroke();}
+    if(s.player.shield || s.player.shieldCells>0){ctx.strokeStyle='#72dcffaa';ctx.lineWidth=2;ctx.beginPath();ctx.arc(s.player.x,s.player.y,40,0,TAU);ctx.stroke();}
     if(floats){for(const f of s.floats){ctx.globalAlpha=Math.min(.9,f.life*1.6);text(ctx,f.text,f.x,f.y,15,f.colour,800,'center');}ctx.globalAlpha=1;}
-    if(s.bannerTimer>0&&floats){const alpha=Math.min(1,s.bannerTimer);ctx.globalAlpha=alpha;const w=Math.min(800,s.banner.length*14+40);panel(ctx,640-w/2,382,w,40,'#08111eee','#6c6684');text(ctx,s.banner,640,403,22,s.banner==='RIFT BREAK'?'#86ffda':'#ffe0a0',900,'center');ctx.globalAlpha=1;}
+    if(s.bannerTimer>0&&floats&&!(s.reward?.timer>0)){const alpha=Math.min(1,s.bannerTimer);ctx.globalAlpha=alpha;const w=Math.min(800,s.banner.length*14+40);panel(ctx,640-w/2,382,w,40,'#08111eee','#6c6684');text(ctx,s.banner,640,403,22,s.banner==='RIFT BREAK'?'#86ffda':'#ffe0a0',900,'center');ctx.globalAlpha=1;}
+    if(floats)drawReward(ctx,s);
   }
   function drawHud(s,best) {
     ctx.fillStyle='#080f20f5';ctx.fillRect(0,0,1280,85);line(ctx,0,85,1280,85,'#60849c',1);
@@ -141,12 +148,13 @@ export function createRenderer(canvas) {
     for(let i=0;i<3;i++)drawShip(ctx,266+i*30,48,.36,i>=s.lives?1:0,0);
     // Empty lives are visibly crossed out rather than disappearing.
     for(let i=s.lives;i<3;i++)line(ctx,258+i*30,38,274+i*30,57,'#ff6c87',2);
-    text(ctx,`BOMB ${'◆'.repeat(s.player.bombs)}${'◇'.repeat(3-s.player.bombs)}`,363,33,15,'#ffd493',800);
-    text(ctx,s.player.shield?'SHIELD ONLINE':'B / SPACE / CLICK',363,59,10,s.player.shield?'#7ae4ff':'#a0b4ca');
+    text(ctx,`BOMB ${'◆'.repeat(s.player.bombs)}${'◇'.repeat(bombCapacity(s)-s.player.bombs)}`,363,33,13,'#ffd493',800);
+    const shields = (s.player.shield?1:0) + s.player.shieldCells;
+    text(ctx,shields?`SHIELD ${shields} ONLINE`:'B / SPACE / CLICK',363,59,10,shields?'#7ae4ff':'#a0b4ca');
     line(ctx,505,17,505,67,'#344457');text(ctx,'SCORE',640,15,10,'#a0b4ca',700,'center');
     text(ctx,String(s.score).padStart(7,'0'),640,44,39,'#f5fbff',900,'center');text(ctx,`BEST ${String(Math.max(best,s.score)).padStart(7,'0')}`,640,73,10,'#a0b4ca',700,'center');
     const hot=overdriveActive(s.combo);panel(ctx,785,15,210,55,hot?'#ffcf63':'#192039',hot?'#fff0a3':'#4b465d');
-    text(ctx,`×${s.combo}`,816,41,33,hot?'#11172a':'#ffcf63',900,'center');text(ctx,hot?'OVERDRIVE':'CHAIN KILLS',854,32,14,hot?'#11172a':'#e7e6ee',900);text(ctx,hot?'5-WAY FIRE':'BUILD TO ×8',854,54,10,hot?'#3a3444':'#a0b4ca');
+    text(ctx,`×${s.combo}`,816,41,33,hot?'#11172a':'#ffcf63',900,'center');text(ctx,hot?'OVERDRIVE':'CHAIN KILLS',854,32,14,hot?'#11172a':'#e7e6ee',900);text(ctx,hot?`${5+s.upgrades.fan*2}-WAY FIRE`:'BUILD TO ×8',854,54,10,hot?'#3a3444':'#a0b4ca');
     ctx.fillStyle=hot?'#8c6d33':'#dca74a';ctx.fillRect(793,74,194*Math.max(0,s.comboTimer)/COMBO.window,3);
     line(ctx,1032,17,1032,67,'#344457');text(ctx,`WAVE ${String(Math.max(1,s.wave)).padStart(2,'0')}`,1255,29,27,'#f1f8ff',900,'right');
     text(ctx,s.rift?'RIFT REAPER':s.wave%3===2?'CROSSFIRE':'SWARM SECTOR',1255,60,12,s.rift?'#ffb59b':'#98adc7',800,'right');
@@ -155,7 +163,9 @@ export function createRenderer(canvas) {
       const phase=s.rift.phase==='reactors'?'01 · BREAK THE REACTORS':'02 · EXPOSED CORE';
       text(ctx,`RIFT REAPER  /  ${phase}`,640,109,14,'#ffd99e',900,'center');
       ctx.fillStyle='#352138';ctx.fillRect(368,124,544,7);ctx.fillStyle='#ff7294';ctx.fillRect(368,124,544*riftHealth(s.rift),7);
-    }else{text(ctx,`SECTOR ${String(Math.max(1,s.wave)).padStart(2,'0')}  /  ${s.wave%3===2?'CROSS THE FIRE. KEEP THE CHAIN.':'BREAK THE SWARM. GRAZE TO CHARGE.'}`,640,107,12,'#91abc2',700,'center');}
+    }else{text(ctx,`SECTOR ${String(Math.max(1,s.wave)).padStart(2,'0')}  /  ${s.wave>=2?'SPLITTERS FRACTURE INTO TWO SEEKERS':'BREAK THE SWARM. GRAZE TO CHARGE.'}`,640,107,12,'#91abc2',700,'center');}
+    const installed = Object.entries(s.upgrades).filter(([k,n])=>n>0&&k!=='repair');
+    installed.slice(0,3).forEach(([k,n],i)=>{panel(ctx,24,103+i*32,238,26,'#0b182ce8','#39536a');text(ctx,`${REFITS[k].name}  ${'I'.repeat(n)}`,36,117+i*32,12,REFITS[k].colour,900);});
     ctx.fillStyle='#080f20f5';ctx.fillRect(0,666,1280,54);line(ctx,0,666,1280,666,'#3c5b73');
     text(ctx,'MOVE  WASD / ↑↓←→ / MOUSE',24,685,12,'#b1c5d5');text(ctx,'AUTO-FIRE    P PAUSE    M MUTE',24,705,10,'#718ba3');
     const active=s.stormTime>0, amount=active?s.stormTime/STORM.duration:s.storm/100;
@@ -172,8 +182,8 @@ export function createRenderer(canvas) {
     text(ctx,'V A N G U A R D   /   S E C T O R   0 1',640,164,14,'#81d9dc',800,'center');
     ctx.save();ctx.shadowColor='#ff5b9b';ctx.shadowBlur=26;text(ctx,'VOIDSTORM',640,240,100,'#ff6da4',950,'center');ctx.restore();
     text(ctx,'R I F T   D E F E N D E R',640,315,27,'#b3fff0',800,'center');
-    text(ctx,'Break the swarm. Graze the fire. Tear open the Reaper.',640,368,22,'#ecf1fa',700,'center');
-    for(const [x,n,label,sub] of [[340,'01','CHAIN KILLS','×8 overdrive spread'],[640,'02','GRAZE TO CHARGE','Rift Break returns fire'],[940,'03','CRACK THE REACTORS','Expose the giant core']]){text(ctx,n,x,423,17,'#ffcf63',900,'center');text(ctx,label,x,452,16,'#e9f7ff',900,'center');text(ctx,sub,x,477,13,'#93abc3',600,'center');}
+    text(ctx,'Break the swarm. Graze the fire. Refit from the wreckage.',640,368,22,'#ecf1fa',700,'center');
+    for(const [x,n,label,sub] of [[340,'01','CHAIN KILLS','×8 overdrive spread'],[640,'02','GRAZE TO CHARGE','Rift Break returns fire'],[940,'03','BREAK & REFIT','Reactor boss → pick 1 of 3']]){text(ctx,n,x,423,17,'#ffcf63',900,'center');text(ctx,label,x,452,16,'#e9f7ff',900,'center');text(ctx,sub,x,477,13,'#93abc3',600,'center');}
     panel(ctx,390,514,500,48,'#d1ffe7','#aaffdf');text(ctx,'PRESS SPACE OR CLICK TO LAUNCH',640,538,20,'#0b2736',900,'center');
     text(ctx,'MOVE WASD / ARROWS / MOUSE    BOMB SPACE / B / CLICK    PAUSE P    MUTE M',640,635,14,'#a1b8cd',700,'center');
     text(ctx,`3 LIVES  ·  AUTO-FIRE  ·  ENDLESS WAVES${best?`  ·  BEST ${best}`:''}`,640,666,13,'#7395b0',700,'center');
@@ -189,7 +199,8 @@ export function createRenderer(canvas) {
     text(ctx,s.score>=best?'NEW SECTOR RECORD':`BEST ${best}`,640,423,17,'#ffdc85',900,'center');
     const stats=[[380,'WAVE',String(s.wave).padStart(2,'0')],[550,'KILLS',s.kills],[730,'GRAZES',s.grazes],[900,'REAPERS',s.bossesDown]];
     for(const[x,k,v]of stats){text(ctx,k,x,470,11,'#8caac2',800,'center');text(ctx,String(v),x,500,30,'#c7fff0',900,'center');}
-    text(ctx,`RIFT BREAKS ${s.storms}   ·   BULLETS RETURNED ${s.returned}   ·   REACTORS BROKEN ${s.reactorsDown}`,640,542,12,'#9dc5ca',800,'center');
+    text(ctx,`${s.refitsTaken} REFITS INSTALLED   ·   ${s.wavesCleared} WAVES CLEARED   ·   ${s.splits} SPLITTERS BROKEN`,640,540,14,'#b1d9cd',800,'center');
+    text(ctx,`RIFT BREAKS ${s.storms}   ·   BULLETS RETURNED ${s.returned}   ·   REACTORS BROKEN ${s.reactorsDown}`,640,559,10,'#8aaeb9',700,'center');
     panel(ctx,390,568,500,52,'#d1ffe7','#aaffdf');text(ctx,'SPACE / CLICK  ·  FLY AGAIN',640,594,20,'#0b2736',900,'center');
   }
   return {draw(s,screen,best){
@@ -199,9 +210,10 @@ export function createRenderer(canvas) {
     else if(screen===SCREEN_OVER)drawOver(s,best);
     else{
       drawBackground(s);drawEntities(s);drawHud(s,best);
+      if(screen===SCREEN_REFIT)drawRefit(ctx,s);
       if(screen===SCREEN_PAUSED){ctx.fillStyle='#060b19bd';ctx.fillRect(0,0,1280,720);panel(ctx,410,270,460,180,'#0c1931','#6edbce');text(ctx,'PAUSED',640,330,54,'#efffff',900,'center');text(ctx,'P / SPACE / CLICK TO RESUME',640,398,16,'#9ed3d8',700,'center');}
     }
-    if(s.flash>0){ctx.fillStyle=`rgba(255,100,130,${s.flash*.24})`;ctx.fillRect(0,0,1280,720);}
+    if(s.flash>0&&screen===SCREEN_PLAY){ctx.fillStyle=`rgba(255,100,130,${s.flash*.24})`;ctx.fillRect(0,0,1280,720);}
     ctx.restore();
   }};
 }

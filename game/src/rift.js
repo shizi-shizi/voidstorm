@@ -1,6 +1,8 @@
 // The RIFT REAPER encounter: break two reactors, then the exposed core.
 // Lasers lock their lanes during a full second of warning; moving is enough
 // to dodge them. Every third wave brings another, tougher engine.
+import { offerRefit } from './refit.js';
+
 export function createRift(wave) {
   const scale = 1 + Math.floor(wave / 3 - 1) * 0.22;
   return {
@@ -109,6 +111,7 @@ export function hitRift(state, x, y, radius, damage, burst, reward) {
       state.score += 10000 * state.combo;
       state.bossesDown++;
       state.rift = null;
+      offerRefit(state);
       state.shake = 18;
       state.flash = 0.3;
       state.banner = 'RIFT REAPER DESTROYED';

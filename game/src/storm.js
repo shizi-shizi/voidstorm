@@ -4,7 +4,7 @@ export const STORM = { duration: 3.2, graze: 14, kill: 4, beamWidth: 36, capture
 
 export function chargeStorm(state, amount) {
   if (state.stormTime > 0) return;
-  state.storm = Math.min(100, state.storm + amount);
+  state.storm = Math.min(100, state.storm + amount * (1 + .25 * state.upgrades.coil));
 }
 
 export function stepStorm(state, dt, burst, sound) {

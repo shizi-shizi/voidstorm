@@ -3,7 +3,7 @@
 // pilot searches for a readable instant, then retains that simulation state.
 import { STEP } from './config.js';
 import { EVENT_OVER } from './world.js';
-import { SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
+import { SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE, SCREEN_REFIT } from './render.js';
 import { riftTargets } from './rift.js';
 
 export function autopilot(s, lookAhead = 220, chase = true) {
@@ -43,17 +43,24 @@ export function autopilot(s, lookAhead = 220, chase = true) {
 export function stageShot(name, world) {
   world.reset(false);
   let bestState=null, bestQuality=-Infinity, ended=false;
-  if(!['play','power','core','end'].includes(name)){
+  if(!['play','power','core','refit','clear','end'].includes(name)){
     for(let i=0;i<400;i++)world.step(STEP,autopilot(world.state));
     return {screen:SCREEN_TITLE,best:0};
   }
   for(let i=0;i<60*240;i++){
     const s=world.state;
+    if (s.refit) {
+      if (name === 'refit') return { screen: SCREEN_REFIT, best: s.score };
+      world.chooseUpgrade((s.bossesDown - 1) % 3);
+    }
     // End shot: fly the same pilot for a run, then stop dodging. Death is
     // actual collision damage; no lives or result fields are fabricated.
     const control=name==='end'&&s.time>120?{dx:0,dy:0,pointer:null,bomb:false}:autopilot(s,220,name!=='play'||s.wave<4);
     const events=world.step(STEP,control);
     if(events&EVENT_OVER){ended=true;break;}
+    if(name==='clear'&&s.reward?.kind==='wave'&&s.wave>=4&&s.reward.timer>1.8&&s.reward.timer<2.4&&s.refitsTaken>0&&s.player.invuln<=0){
+      return {screen:SCREEN_PLAY,best:s.score};
+    }
     if(name==='end')continue;
     const inView=s.enemies.filter(e=>e.y>135&&e.y<610).length;
     const hostile=s.bullets.filter(b=>!b.friendly&&b.y>170&&b.y<650).length;
@@ -63,12 +70,14 @@ export function stageShot(name, world) {
     if(name==='power'&&s.rift?.phase==='reactors'&&s.rift.y>=220&&inView>=4){
       quality=inView*5+Math.min(hostile,85)*.65+(s.stormTime>0?32:0)+(s.rift.lasers.some(l=>l.age>1.3&&l.age<2.5)?45:0)+(s.combo===8?16:0)-Math.abs(s.player.x-640)*.18;
     }
-    if(name==='core'&&s.rift?.phase==='core'&&s.rift.hp>20){
-      quality=Math.min(hostile,100)*.9+inView*2+(s.stormTime>.2?70:0)+(s.combo===8?14:0);
+    if(name==='core'&&s.rift?.phase==='core'&&s.rift.hp>20&&s.stormTime>.6){
+      const clearSplitters=s.enemies.filter(e=>e.name==='splitter'&&e.x>65&&e.x<1215&&e.y>190&&e.y<530&&
+        (e.y>355||Math.abs(e.x-s.rift.x)>350)&&!s.enemies.some(other=>other!==e&&Math.hypot(other.x-e.x,other.y-e.y)<85));
+      quality=Math.min(hostile,100)*.9+inView*2+70+(s.combo===8?14:0)+clearSplitters.length*110+(s.refitsTaken>0?20:0);
     }
     if(quality>bestQuality&&s.bannerTimer<.12&&s.flash<.05&&s.player.invuln<=0){bestQuality=quality;bestState=structuredClone(s);}
     // Avoid searching repeat encounters once the first engine is dead.
-    if(s.wave>(name==='play'?5:3)&&name!=='end')break;
+    if(s.wave>(name==='core'?6:name==='play'||name==='clear'?5:3)&&name!=='end')break;
   }
   if(name==='end')return {screen:ended?SCREEN_OVER:SCREEN_PLAY,best:world.state.score};
   if(!bestState)throw new Error(`No eligible ${name} scene for this seed`);

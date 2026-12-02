@@ -13,6 +13,9 @@ import { ACTION_BOMB, ACTION_CONFIRM, ACTION_MUTE, ACTION_PAUSE, createInput } f
 import { createAudio } from './audio.js';
 import { createRenderer, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
 import { autopilot, stageShot } from './shots.js';
+import { ACTION_CARD_LEFT, ACTION_CARD_RIGHT, ACTION_CARD_1, ACTION_CARD_2, ACTION_CARD_3, ACTION_POINTER } from './input.js';
+import { SCREEN_REFIT } from './render.js';
+import { refitAtPoint, REFITS } from './refit.js';
 
 /** The longest frame the loop catches up on; a longer stall is dropped. */
 const MAX_FRAME = 0.25;
@@ -51,15 +54,22 @@ function runShot(name) {
     renderer.draw(world.state, scene.screen, scene.best);
     painted += 1;
     if (painted < 2) requestAnimationFrame(paint);
-    else { window.__shotInfo = {wave:world.state.wave,score:world.state.score,lives:world.state.lives,phase:world.state.rift?.phase,storm:world.state.stormTime,enemies:world.state.enemies.length,bullets:world.state.bullets.length,time:world.state.time}; window.__shotReady = true; }
+    else {
+      const s=world.state;
+      window.__shotInfo = {wave:s.wave,score:s.score,lives:s.lives,phase:s.rift?.phase,storm:s.stormTime,enemies:s.enemies.length,enemyKinds:s.enemies.map(e=>e.name),bullets:s.bullets.length,time:s.time,refit:s.refit,upgrades:s.upgrades,refitsTaken:s.refitsTaken,bossesDown:s.bossesDown,reward:s.reward,kills:s.kills,grazes:s.grazes,storms:s.storms,returned:s.returned,splits:s.splits,screen:scene.screen};
+      window.__shotReady = true;
+      // Developer capture can hand a legitimately reached scene back to live
+      // controls, to verify selection, resuming, and restart in the browser.
+      if(params.get('resume')==='1')runGame(scene);
+    }
   }
   requestAnimationFrame(paint);
 }
 
-function runGame() {
+function runGame(initialScene = null) {
   const input = createInput(canvas);
-  let screen = SCREEN_TITLE;
-  let best = readBest();
+  let screen = initialScene?.screen ?? SCREEN_TITLE;
+  let best = Math.max(readBest(), initialScene?.best ?? 0);
   let accumulator = 0;
   let last = performance.now();
 
@@ -73,6 +83,7 @@ function runGame() {
     audio.startMusic();
     world.reset(false);
     accumulator = 0;
+    pendingBomb = false;
     screen = SCREEN_PLAY;
     announce(`Playing. ${LIVES} lives. Wave 1.`);
   }
@@ -109,6 +120,26 @@ function runGame() {
       const muted = audio.toggleMute();
       announce(muted ? 'Muted.' : 'Sound on.');
     }
+    if (screen === SCREEN_REFIT) {
+      const refit = world.state.refit;
+      if (actions & ACTION_CARD_LEFT) refit.selected = (refit.selected + refit.options.length - 1) % refit.options.length;
+      if (actions & ACTION_CARD_RIGHT) refit.selected = (refit.selected + 1) % refit.options.length;
+      let choice = actions & ACTION_CARD_1 ? 0 : actions & ACTION_CARD_2 ? 1 : actions & ACTION_CARD_3 ? 2 : -1;
+      if (actions & ACTION_CONFIRM) {
+        if (actions & ACTION_POINTER) {
+          const pointer = readControl().pointer;
+          choice = pointer ? refitAtPoint(pointer.x, pointer.y) : -1;
+        } else choice = refit.selected;
+      }
+      if (choice >= 0 && choice < refit.options.length) {
+        const name = REFITS[refit.options[choice]].name;
+        if (world.chooseUpgrade(choice)) {
+          pendingBomb = false; accumulator = 0; screen = SCREEN_PLAY;
+          announce(`${name} installed. Playing.`);
+        }
+      }
+      return;
+    }
     if (actions & ACTION_CONFIRM && (screen === SCREEN_TITLE || screen === SCREEN_OVER)) {
       startGame();
       return;
@@ -135,6 +166,7 @@ function runGame() {
     if (screen === SCREEN_TITLE) {
       // Attract mode: the demo pilot flies behind the title.
       world.step(STEP, autopilot(world.state, 220));
+      if (world.state.refit) world.chooseUpgrade(0);
       if (world.state.lives <= 0) world.reset(true);
       return;
     }
@@ -143,8 +175,16 @@ function runGame() {
     pendingBomb = false;
     const events = world.step(STEP, control);
     if (events & EVENT_OVER) endGame();
+    else if (world.state.refit) {
+      screen = SCREEN_REFIT; pendingBomb = false;
+      announce('Reaper destroyed. Choose one permanent upgrade: 1, 2, 3, or click a card.');
+    }
     else if (events & EVENT_HIT) announce(world.state.lives === 1 ? 'Hit. 1 life left.' : `Hit. ${world.state.lives} lives left.`);
-    else if (events & EVENT_WAVE) announce(`Wave ${world.state.wave} clear.`);
+    else if (events & EVENT_WAVE) {
+      const s=world.state;
+      const installed=s.lastRefit && s.bannerTimer>0 && s.banner.endsWith('INSTALLED') ? `${REFITS[s.lastRefit].name} installed. ` : '';
+      announce(`${installed}Wave ${s.wave} clear.`);
+    }
   }
 
   function frame(now) {
@@ -172,8 +212,8 @@ function runGame() {
     }
   });
 
-  world.reset(true);
-  announce('Voidstorm. Press Space or click to start.');
+  if(!initialScene)world.reset(true);
+  announce(initialScene?.screen===SCREEN_REFIT?'Reaper destroyed. Choose one permanent upgrade: 1, 2, 3, or click a card.':'Voidstorm. Press Space or click to start.');
   requestAnimationFrame(frame);
 }
 

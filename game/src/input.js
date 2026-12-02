@@ -6,6 +6,12 @@ export const ACTION_CONFIRM = 1;
 export const ACTION_PAUSE = 2;
 export const ACTION_BOMB = 4;
 export const ACTION_MUTE = 8;
+export const ACTION_CARD_LEFT = 16;
+export const ACTION_CARD_RIGHT = 32;
+export const ACTION_CARD_1 = 64;
+export const ACTION_CARD_2 = 128;
+export const ACTION_CARD_3 = 256;
+export const ACTION_POINTER = 512;
 
 const LEFT = new Set(['ArrowLeft', 'KeyA']);
 const RIGHT = new Set(['ArrowRight', 'KeyD']);
@@ -27,6 +33,10 @@ export function createInput(canvas) {
   let pointerActive = false;
 
   window.addEventListener('keydown', (event) => {
+    if (!event.repeat) {
+      if (LEFT.has(event.code)) actions |= ACTION_CARD_LEFT;
+      if (RIGHT.has(event.code)) actions |= ACTION_CARD_RIGHT;
+    }
     if (LEFT.has(event.code)) left = true;
     else if (RIGHT.has(event.code)) right = true;
     else if (UP.has(event.code)) up = true;
@@ -39,6 +49,8 @@ export function createInput(canvas) {
       if (!event.repeat) actions |= ACTION_BOMB;
     } else if (MUTE.has(event.code)) {
       if (!event.repeat) actions |= ACTION_MUTE;
+    } else if (/^(Digit|Numpad)[123]$/.test(event.code)) {
+      if (!event.repeat) actions |= [ACTION_CARD_1, ACTION_CARD_2, ACTION_CARD_3][Number(event.code.at(-1)) - 1];
     } else return;
     if (LEFT.has(event.code)||RIGHT.has(event.code)||UP.has(event.code)||DOWN.has(event.code)) pointerActive = false;
     event.preventDefault();
@@ -66,7 +78,7 @@ export function createInput(canvas) {
     const rect = canvas.getBoundingClientRect();
     pointer = { x: event.clientX - rect.left, y: event.clientY - rect.top };
     pointerActive = true;
-    actions |= ACTION_CONFIRM | ACTION_BOMB;
+    actions |= ACTION_CONFIRM | ACTION_BOMB | ACTION_POINTER;
   });
 
   return {
