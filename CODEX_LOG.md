@@ -1,75 +1,88 @@
-# VOIDSTORM Codex candidate — RESUBMIT
+# VOIDSTORM v4 — RESUBMIT
 
-**Verdict: RESUBMIT this candidate instead of v2, with the required recorded build sessions attached.** The game now shows a substantially different fight: a giant multi-part boss, two readable encounter phases, warned laser lanes, and a graze-powered piercing beam that returns hostile bullets. The large cover shows those mechanics in actual combat, with the complete HUD. This is a meaningful gameplay and judge-visible leap over v2's title-led contact sheet and small flagship. It is not a measured new rank or a promise of top 50; the kit offers no local judge grade.
+**Verdict: RESUBMIT v4.** It preserves v3's giant RIFT REAPER, two-phase reactor fight, RIFT BREAK, dense formations and complete HUD, and adds a real run-building loop the judge can see: defeat the boss, choose a permanent refit, fight a tougher encounter with the changed weapon, bank a clear reward, and finish with a scored flight record. The supporting screenshots now show the upgrade choice and reward payment. This is a concrete improvement over v3's single-build survival loop, with no claim of a measured top-50 result.
 
-Built on **2026-12-02**, starting about **19:48 Beijing / 11:48 UTC**, and finished before the requested **21:30 Beijing / 13:30 UTC** stop. The operator retains upload time before the stated 22:00 Beijing round-3 cutoff.
+Built on **December 2, 2026**, starting **14:37 UTC / 22:37 Beijing**, and completed around **15:02 UTC / 23:02 Beijing**, well before the requested stop at **17:00 UTC on December 2 / 01:00 Beijing on December 3**. The operator retains upload time before the final deadline, **20:00 UTC December 2 / 04:00 Beijing December 3**.
 
-## Scope
+## Evidence and scope
 
-Read `entry-v2/BUILD_LOG.md` first, then the kit's `RULES.txt`. Copied `entry-v2/` into this new `entry-codex/` directory and made all project edits here. The initial archival copy reported unsupported ownership preservation; a recursive byte comparison immediately afterwards confirmed the copy's contents matched v2 before edits.
+Read `entry-codex/CODEX_LOG.md`, `entry-v2/BUILD_LOG.md`, and the kit's `RULES.txt` before writing game changes. Followed the user's supplied round evidence: **v2: 467090, rank 1281 / 5768 in round 2; v3: 646611, rank 175 / 6372 in round 3**. The inherited v2 log labels its earlier round result differently; the figures here use this task's explicit correction. No leaderboard or account access was attempted.
 
-`entry/`, `entry-v2/`, `kit/`, and the original `shoot-v2.mjs` were not edited. No GitHub operations, submissions, credential reads or wallet-file reads were performed. The kit check uses a temporary local Git snapshot in scratch; it does not alter the workspace repository. Chromium and the kit's Git subprocess needed sandbox escalation to run locally; their successful results are below.
+Copied `entry-codex/` into the new `entry-v4/`. All task edits and retained artifacts are inside `entry-v4/`. No edits to `entry/`, `entry-v2/`, `entry-codex/`, `kit/`, or the workspace's original capture scripts. No GitHub operations, submission, credential-file reads, wallet-file reads, or messages to others. The kit's check creates its own temporary local Git snapshot; the workspace repository was not committed or pushed.
 
-The original `main.ts`, MIT `LICENSE`, three README badges, and `vendor/makefun-game.ts` are byte-identical to v2. The vendor file also matches the kit starter. The hand-in still consists of the static `game/`, four images in `screenshots/`, and the unchanged single `main.ts` that produces the dossier.
+The single `main.ts`, original MIT `LICENSE`, copied `shoot-codex.mjs`, and original three README badge lines are preserved. `vendor/makefun-game.ts` remains byte-identical to the kit starter. The main program still copies only `game/`, exactly four files from `screenshots/`, and the generated dossier into the hand-in output. Development scripts, logs, contact preview and checks under `review/` are excluded.
 
-## What changed, and why it reads better
+## Changes, in the requested order
 
-1. **A real set-piece: RIFT REAPER.** Every third wave, a roughly 630-pixel-wide mechanical carrier enters. Two side reactors shield its core. Shattering them visibly leaves broken armour; the core then exposes its eye and fires interleaved rotating spirals. It continues launching escort wings. Later encounters gain health. This replaces v2's small, single-body elite rather than merely enlarging it. `rift.js` owns the encounter; `rift-render.js` owns its silhouette and telegraphs.
-2. **A visible risk/reward mechanic: RIFT BREAK.** Grazes add 14 charge, kills add 4. At 100 the ship automatically releases a 3.2-second piercing beam and a visible 86-pixel orbit field. Nearby hostile shots turn into aimed return shots, scoring 50 × combo. The footer shows charge, active duration, grazes and returns. `storm.js` owns this system. The cyan beam, orbiting capacitors and coral threats remain distinct at thumbnail scale.
-3. **Readable boss danger.** Laser columns lock their positions, warn for 1.3 seconds, then become damaging for 1.25 seconds. Warning lanes are dashed amber; active lanes have coral borders and bright cores. The HUD names the current phase; reactor health and shattered states are drawn on the boss. A player can see where to move and which target to attack.
-4. **Denser ordinary combat.** Waves now contain 28 + 7 × wave ships, spawning about every 0.18 seconds in repeated lanes. Drifters begin firing in wave 2; weavers aim, darts dive and armoured ships fan their shots. Boss damage preserves the ×8 chain. The final swarm screenshot has 24 enemies and 62 projectiles, including threats down near the player.
-5. **A larger, cleaner play presentation.** The ship has a broad fighter silhouette, twin exhausts, a visible centre and orbiting capacitors. Enemy hulls have contrasting outlines, panels and cores. A shattered celestial ring and restrained perspective grid frame the combat. The HUD reserves separate spaces for lives, bombs, score, combo and wave; the mechanic meter owns the footer. The cover now shows gameplay rather than a menu.
-6. **Game feel and correctness.** Fixed click-to-start and Space-to-bomb, which did not match v2's instructions. Movement keys disable a stale mouse target. Added actual ship/enemy collision damage, persistent hit causes, bomb damage to boss parts, and one bomb refill per wave. Added impact rings, reactor explosions and an original Rift Break synth cue. Audio effects wait for the first user gesture, avoiding attract-mode AudioContext warnings. Three lives, auto-fire, WASD/arrows/mouse, pause, mute, shields, pickups, combo and instant reset remain.
+1. **Boss-defeat refits, implemented and captured first.** A real Reaper death opens a three-card salvage bay and freezes the simulation. Pick using 1/2/3, click a card, or arrows/A/D and Enter/Space. One choice installs one permanent upgrade; the offer cannot be claimed twice. Initial choices are Prism Array (+2 firing lanes), Aegis Hull (a shield cell refilled every wave), and Flux Coil (+25% charge per level). Later offers rotate in Bomb Rack (+1 capacity, two bombs now), Pulse Drive (12% faster fire per level), and Life Support (recover a life, or a shield at full lives). Capped systems leave the pool. Three repeatable systems ensure later offers always contain three distinct choices. Refits reset on a new run. The first staged refit screenshot was captured and inspected before adding the new enemy.
+2. **SPLITTER, a distinct enemy with a meaningful kill consequence.** Lime twin hexagonal hulls, a broken centre seam and two cores contrast with coral drifters, orange darts, purple weavers and red bulwarks. Starting in wave 2 and in boss escort wings, gunfire kills fracture a splitter into two forked seekers. They diverge for 0.45 seconds before diving along a fixed aim at the player's position at fracture. They cannot collide during that visible arming interval. Bombs vaporise the hull without releasing children, creating a real bomb-versus-score/timing choice. Fragments are queued after the collision pass and respect the enemy cap; a single projectile cannot damage freshly created children in its birth pass.
+3. **Readable banked rewards.** Wave clear now pays 750 × wave, 250 × combo, 100 per graze that wave, and 1,000 for no life lost. The banner shows the exact banked total and breakdown. The clean-flight check tracks actual lost lives, so repairing a life does not retroactively earn it. Payment happens once at the wave transition. The 2.8-second reward interval preserves combo and clears residual hostile bullets. Bomb clear separately shows actual hulls removed, hostile shots erased and half-value salvage; its compact banner stays above the player's movement band during continuing combat.
+4. **Preserved and made the prior strengths legible.** The giant carrier, reactor shielding, core spiral, locked warned laser lanes, piercing beam and hostile-shot returns remain. Base wave density and cadence remain 28 + 7 × wave at ~0.18-second intervals, with splitter substitutions and boss escorts. HUD still shows lives, bombs, score, combo, wave and Rift meter. Installed refits get visible build chips; Overdrive correctly says seven- or nine-way after Prism upgrades. The final flight record adds refits, cleared waves and fractured splitters. Pause, mute, instant restart, mouse/keyboard movement, three lives, auto-fire and locally synthesized sound remain.
 
-## Screenshots
+New code has focused jobs: `refit.js` / `refit-render.js`, `splitter.js` / `splitter-render.js`, and `rewards.js` / `rewards-render.js`. Existing world, input, screen loop and HUD integrate those systems. No library, downloaded art, remote font, new asset or network dependency was added.
 
-Taken directly from the game's browser canvas by `shoot-codex.mjs`, adapted from the existing `shoot-v2.mjs` approach. Every submitted image is an **unedited 1280×720 JPEG**. A local contact-sheet preview is in `review/contact-sheet.jpg`; it is excluded from hand-in output.
+## Why this should compare better by the judge's criteria
 
-The seeded pilot advances the same fixed-step world as live play. It chooses a readable snapshot and freezes it. Unlike v2's staging, it never adds invulnerability, health, score, charge, enemies or lives. These are separate seeded runs, not a claim that all four frames are consecutive.
+1. **Complete arcade game:** the cover retains score at the top, corner lives/bombs, wave and active gameplay; the last frame plainly says GAME OVER / FINAL SCORE. The choice and clear screens are parts of the running game, with its HUD visible, not promotional composites.
+2. **Fun and depth:** the refit choice visibly changes later play, giving six build systems rather than an unchanged ship. The new enemy's fracture creates a scoring/positioning problem and makes bombs useful for a different reason. The clear breakdown shows how chain, grazes and survival pay. The cover demonstrates the second Reaper encounter with an installed Prism and seven-way Overdrive; the final record demonstrates two installed refits.
+3. **Feel and polish:** readable input prompts, paused combat during choices, immediate installation, no accidental bomb from the choice click, ignored clicks outside cards, clear upgrade ownership and correct HUD weapon count. Reward intervals preserve the chain. Death causes, instant restart and existing laser warnings remain.
+4. **Look and originality:** the full lime splitter hull is visible beside the signature carrier and cyan beam. This is real geometry and gameplay, not extra particles or audio presented as screenshot value. The salvage bay's three icons, large headings and contrasting upgrade stats remain readable when reduced.
+5. **Structure:** dedicated files name the new game systems directly in the source outline. The full source fits the dossier cap, although the judge still sees only the short outline and contact sheet.
 
-| Image | Actual scene | Bytes |
+This is still one endless neon shooter with recurring Reapers, not three different bosses or several modes. A top-50 finish is uncertain, especially against deeper nearby entries. The recommendation rests on visible, playable improvements over the supplied v3 evidence, not a local judge grade.
+
+## Screenshot notes
+
+Captured with **`shoot-v4.mjs`**, adapted from the `shoot-codex.mjs` approach without editing the original. Every submitted screenshot is an **unedited 1280×720 JPEG browser render**, below 256 KiB. Exactly four screenshots remain. The pilot advances real fixed-step gameplay; it never grants health, invulnerability, score, charge or spawned props. It applies ordinary controls and upgrade choices, then freezes a reached frame. These are independent seeded runs, not consecutive frames of one run.
+
+| File | Actual scene | Bytes |
 |---|---|---:|
-| `1-rift.jpg` — cover | Wave 3, exposed core; score 148600; three lives; ×8; Rift Break active; four escorts and 119 projectiles | 108111 |
-| `2-swarm.jpg` | Wave 4; score 226450; two lives; ×8; 24 enemies and 62 projectiles | 93014 |
-| `3-reactors.jpg` | Wave 3; score 106700; one reactor shattered, one live, a damaging laser lane, 12 enemies and 62 projectiles | 112889 |
-| `4-end.jpg` | Real death on wave 8; final score 793475; 318 kills, 15 grazes, two Reapers, 10 Rift Breaks, 33 returns | 56869 |
+| `1-rift.jpg` — cover, seed 29 | Wave 6 core phase; score 626225; three lives; Prism installed; ×8 seven-way fire; Rift Break active for 1.18s; 18 enemies and 123 projectiles; full splitters at the sides and warned laser lanes | 131082 |
+| `2-refit.jpg`, seed 7 | First Reaper genuinely defeated on wave 3; score 218900; two lives; Prism / Aegis / Flux choice; combat frozen | 97897 |
+| `3-clear.jpg`, seed 7 | Wave 4 clear; score 350975; two lives; Prism installed; actual +6100 banked: sector 3000, chain 2000, no-life-loss 1000, graze 100 | 89498 |
+| `4-end.jpg`, seed 7 | Real death on wave 8; final score 924375; 382 kills; 17 grazes; two Reapers; two refits; seven wave clears; 41 splitters; 11 Rift Breaks and 20 returned shots | 61986 |
 
-Seeds/recipes are in `shots.json`. The end pilot flies normally for 120 simulation seconds, then stops dodging and dies from ordinary damage at 129.48 seconds. No result fields are fabricated.
+The end pilot flies normally for 120 simulation seconds, then stops dodging and dies from ordinary hostile fire at 151.68 seconds. The refit and clear scenes are reached around 47.80 and 65.97 seconds. Seed recipes and state summaries are in `shots.json` and `review/screenshot-info.json`.
 
-**Judge-size inspection:** the cover's carrier, eye, central beam, bullet field, score, three lives and wave are visible together. The small supporting frames show a different swarm pattern, the reactor/laser phase, and an immediately readable GAME OVER / final score. There is still dark negative space for dodging, especially at the arena sides, but it now surrounds a substantial encounter rather than an empty early wave.
+**Judge-size inspection:** `review/contact-sheet.jpg` is a local 768-pixel-wide approximation, excluded from hand-in. The large cover shows the carrier, beam, full lime twin hulls, threats, three lives, score, wave 6 and upgraded weapon together. Supporting frames retain CHOOSE YOUR UPGRADE, WAVE 04 CLEAR / +6100 and GAME OVER / FINAL SCORE. The fine card descriptions are smaller in the contact sheet; the large heading and three distinct cards carry the immediate depth signal. Compared with v3, the two supporting combat frames are traded for visible build choice and scoring payoff, while the dense boss action remains in the dominant image.
 
 ## Verification
 
 | Check | Result |
 |---|---|
-| Seven simulation regression checks | **PASS**: movement/auto-fire; projectile and collision deaths/mercy/reset; bombs vs boss; one-time graze charge and actual bullet returns; shielded core/reactor transition/boss destruction; safe warnings and damaging locked laser lanes; mortal progression on three seeds |
-| Mortal progression | Seeds 1, 7 and 17 all destroyed the first Reaper and reached wave 5, retaining 1, 2 and 3 lives respectively; no stalled encounter |
-| Actual browser controls | **PASS**: left/right movement observed on canvas (x≈639→199→639), mouse steering (x≈900), Space bomb, click start and bomb, pause/resume with frozen score, mute/unmute |
-| Browser console / network | **0 console errors, 0 page errors, 78 requests, 0 external** (`review/browser-check.txt`) |
-| JavaScript | All 12 game modules pass `node --check`; simulation modules import and run in Node |
-| Screenshot caps | Exactly four JPEGs; each 1280×720 and <262144 bytes |
-| Static game | 13 files, 71126 bytes; no downloaded images, fonts, sound files or libraries; browser loaded only local modules |
-| Hand-in determinism | `main.ts` run into two fresh output directories; recursive byte comparison clean, including every game file, screenshot and dossier |
-| Dossier | 4 images; **568853 bytes** (<1.5 MiB); source text **72023 UTF-8 bytes** (<163840) |
-| Kit library / baseline hand-in | Vendor matches kit and v2; original main.ts, LICENSE and all three badges preserved |
-| Kit `check --worktree` | **4 PASS, 1 FAIL**. Passed competition_open, snapshot, license_osi and node22 entrypoint. Failed only **transcripts_present: no transcripts were uploaded**. Other transcript checks skip; repository-specific checks are at submission. Full JSON: `review/kit-check.json` |
+| Simulation regressions | **12 PASS**, including prior movement, real damage/mercy/reset, boss shielding/phases/lasers, bombs, graze/returns, and new refit freeze/single claim/all six effects/caps/stacking, splitter fracture/arming, wave accounting and bomb accounting |
+| Mortal progression | Seeds 1, 7 and 17 all defeated the first Reaper and reached wave 5, retaining 3, 2 and 3 lives at approximately 59, 68 and 56 simulation seconds |
+| Browser controls | **PASS** movement with arrows and mouse, Space bomb, click start/bomb, pause/resume and mute; all three numeric refits, arrow + Space, card clicks, outside-click ignored, mute while refitting, pause after refit, game-over restart |
+| Browser errors/network | **0 console errors, 0 page errors, 228 requests, 0 external** |
+| JavaScript | All **18 game modules** parse with `node --check`; Node simulation checks pass |
+| Screenshot gate caps | Exactly four JPEGs, all **1280×720**, each **<262144 bytes** |
+| Static game caps | **19 plain game files, 90777 bytes**, no symlinks or external dependencies |
+| Hand-in determinism | Main program run into two fresh directories; recursive byte comparison clean for all game files, images and dossier |
+| Dossier | **602015 bytes** (<1.5 MiB), **92048 UTF-8 source-text bytes** (<163840), four images |
+| Preserved hand-in | `main.ts`, kit vendor, MIT license, original badge lines and copied original capture script verified unchanged |
+| Kit `check --worktree` | **4 PASS, 1 FAIL**: competition_open, snapshot, license_osi, node22 entrypoint pass; only **transcripts_present** fails because no sessions were attached. Other transcript checks skip; repository checks are at submission. **Exit 1 is real; this is not an all-green submission gate.** |
 
-Dossier SHA-256: `06d57f20da07a0fa1fbc6d0b35629a91883cd0a012983e4c77ac6bcbe24a76db`.
+Dossier SHA-256: `d520986b19f48cff604be7a208b6816a4c6935eae1f3df8d0c9df995288916e1`.
 
-The kit check was run with `MAKEFUN_OFFLINE=1`, an explicit local origin and dummy API text to prevent credential autodiscovery. It did not authenticate, contact make.fun, or read a wallet. Exit 1 is the real missing-transcript failure, not a fully passing gate. Server grading and transcript verification have not been run.
+Artifacts: `review/simulation-check.txt`, `review/browser-check.txt`, `review/browser-results.json`, `review/screenshot-info.json`, `review/deliverable-check.json`, `review/kit-check.json` and `review/contact-sheet.jpg`. All are development evidence, excluded from output.
 
-Developer checks can be repeated from the workspace root:
+The offline kit command explicitly used `MAKEFUN_OFFLINE=1`, `--origin http://127.0.0.1:9`, and dummy `--api-key offline-local-check`, so credential autodiscovery is bypassed and no make.fun authentication or remote request is needed. Chromium's loopback server and the kit's local Git subprocess required sandbox escalation; both ran locally. No automatic approval rejection remained.
+
+Development issues corrected before handoff: the old progression test initially stopped at the newly added choice because it had no selection input; it now selects an earned upgrade. Longer clear pauses initially drained combo; they now preserve it. An initial cover cropped the new enemy, so the final recipe requires a readable splitter during the beam and uses seed 29. Refit install and immediate wave-clear announcements could replace one another between browser frames; the accessible status now retains the installed upgrade, and the test accepts that valid transition.
+
+Repeat from the workspace root (Chromium needs the existing parent Playwright installation and local browser permissions):
 
 ```sh
-node entry-codex/verify-game.mjs
-node entry-codex/shoot-codex.mjs
-MAKEFUN_OUTPUT_DIR=/tmp/voidstorm-fresh-output node entry-codex/main.ts
+node entry-v4/verify-game.mjs
+node entry-v4/shoot-v4.mjs
+MAKEFUN_OUTPUT_DIR=/tmp/voidstorm-v4-fresh node entry-v4/main.ts
+MAKEFUN_OFFLINE=1 node kit/best-arcade-game-20261201-2000-kit/cli/makefun.mjs check --kit kit/best-arcade-game-20261201-2000-kit --repo entry-v4 --worktree --origin http://127.0.0.1:9 --api-key offline-local-check --json
 ```
 
-Use a fresh output directory. The browser capture requires the existing parent-workspace Playwright installation. `review/` is ignored for the kit snapshot and is not copied by main.ts.
+Use a fresh output directory. The check without transcripts will exit 1 as above. There is no local judge grade in this kit, and no server grade or transcript gate was run here.
 
-## Handoff
+## Operator handoff
 
-**RESUBMIT.** This candidate should beat v2 on visible depth, action and completeness: the dominant image is an actual boss fight, the two encounter phases have different hazards and targets, the beam is an earned payoff, ordinary combat fills more of the arena, and the result screen records a credible multi-boss run. The changes and screenshots are large enough to justify replacing v2; a top-50 outcome remains unknown.
+**RESUBMIT v4 rather than KEEP v3.** It adds exactly the requested judge-visible depth while preserving v3's successful identity and large boss cover. The choice affects later weapons and survival, the splitter adds a new threat rule, and rewards visibly connect risk to score. All requested gameplay and screenshot work is complete.
 
-Before the operator resubmits, bundle the genuine recorded v1/v2 authoring sessions and required parent chain together with this Codex session and the proper run record/instructions. Keeping copied v2 code means those earlier sessions still matter. No transcript was reconstructed or exported by hand here. Nothing has been submitted or pushed.
+Before any operator upload, attach the genuine recorded v1/v2/v3 authoring sessions and required parent chain, this v4 session, and the proper run record/system instructions/usage records required by the existing workflow. Earlier authoring sessions still matter because this candidate retains their code. No transcript was reconstructed or exported by hand here. Nothing has been submitted or pushed, and no upload authorization is requested by this handoff.

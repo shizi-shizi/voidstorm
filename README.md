@@ -2,80 +2,77 @@
 [![rank](https://make.fun/badge/best-arcade-game-20261201-2000/shizi-shizi/voidstorm/rank.svg)](https://make.fun/bounty/best-arcade-game-20261201-2000/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-arcade-game-20261201-2000)
 [![reward](https://make.fun/badge/best-arcade-game-20261201-2000/shizi-shizi/voidstorm/reward.svg)](https://make.fun/bounty/best-arcade-game-20261201-2000?utm_source=github&utm_medium=readme&utm_campaign=best-arcade-game-20261201-2000)
 
-# VOIDSTORM — Rift Defender
+# VOIDSTORM — Rift Defender / Salvage Run
 
-An original neon space-defender for the make.fun **Make the best arcade game** bounty. This candidate builds on `entry-v2/`; all work for this pass is isolated in `entry-codex/`.
+An original neon space-defender for make.fun's **Make the best arcade game** bounty. This v4 candidate is isolated in `entry-v4/`, copied from v3's `entry-codex/`. Nothing has been submitted or pushed.
 
-Destroy the swarm, chain kills to OVERDRIVE, and graze hostile fire to charge RIFT BREAK. Every third wave, the giant RIFT REAPER arrives: shatter its two side reactors, move out of the warned laser columns, then attack the exposed core through its rotating bullet spiral.
+Destroy the swarm, chain kills to ×8 OVERDRIVE, and graze hostile fire to charge RIFT BREAK. Every third wave brings the giant twin-reactor RIFT REAPER. Break the reactors, dodge the warned laser columns, and destroy the exposed core. Then salvage its wreck: **choose one of three permanent upgrades from six systems** and build a stronger ship for the next encounter.
 
 - **Move:** WASD, arrows, or mouse. **Fire:** automatic.
-- **Bomb:** Space, B, Shift, or click. Clears hostile bullets and escorts, damages reactors/core, and grants brief protection. Carry three; regain one each wave.
-- **Overdrive:** chain kills to ×8 for a faster five-way spread. Boss damage holds the chain.
-- **Rift Break:** kills add 4 charge, grazing adds 14. At 100, automatically fire a 3.2-second piercing beam. The orbit field converts nearby red bullets into aimed return shots, paying 50 × combo each.
-- **Lives:** three. A shield absorbs one hit; losing a life clears red bullets and grants two seconds of protection. The HUD names the hit cause.
-- **Pause/resume:** P / Esc; Space or click also resumes. **Mute:** M.
-- **Start/restart:** Space, Enter, or click. Game over shows final score, wave, kills, grazes, Reapers destroyed, Rift Breaks, and bullets returned.
+- **Bomb:** Space, B, Shift, or click. Erases hostile shots and escorts, pays half-value hull salvage, and damages boss parts. Carry three initially; regain one each wave.
+- **Overdrive:** chain kills to ×8 for faster five-way fire. Boss hits hold the chain. Prism refits add two lanes each, including during Overdrive.
+- **Rift Break:** kills give 4 charge; grazes give 14. At 100, a 3.2-second piercing beam returns nearby hostile shots for 50 × combo points. Flux refits multiply charge gains.
+- **Refit:** after every Reaper defeat, combat freezes. Pick with **1 / 2 / 3**, click a card, or select with **A/D or arrows** and confirm with Enter/Space. Clicks outside cards do nothing. One pick, no time limit. Upgrades persist until game over and reset on restart.
+- **Splitters:** lime twin-hull ships arrive from wave 2 and escort the Reaper. Shooting one releases two small seekers. They spread outward for 0.45 seconds, then dive along a fixed aim at your previous position. Bombs destroy splitters without releasing seekers.
+- **Wave bonus:** bank 750 × wave, 250 × combo, 100 per graze during that wave, and 1,000 for losing no life that wave. A clear banner shows the exact points added and its breakdown. Bomb clears have a separate salvage banner.
+- **Lives:** three. Picked-up shields and refitted shield cells absorb hits. Losing a life clears hostile shots and gives two seconds of protection. The HUD and flight record name the cause of death.
+- **Pause/resume:** P / Esc; Space or click also resumes. **Mute:** M, including during refit.
+- **Start/restart:** Space, Enter, or click. Game over shows final score, wave, kills, grazes, Reapers, refits, clears, splitters, Rift Breaks, and returns.
 
-## Run
+## Six refit systems
 
-From this directory:
+| System | Effect |
+|---|---|
+| PRISM ARRAY | +2 permanent firing lanes per level, two levels |
+| AEGIS HULL | +1 shield cell, refilled every wave, two levels |
+| FLUX COIL | +25% kill/graze charge per level |
+| BOMB RACK | +1 bomb capacity and two bombs now, two levels |
+| PULSE DRIVE | Multiply firing interval by 0.88 per level |
+| LIFE SUPPORT | Recover one life up to three; at full lives, gain a shield |
+
+The first offer contains Prism, Aegis and Flux. Later offers rotate through the pool. Capped systems leave the pool; Flux, Pulse and Life Support remain repeatable, so even long runs always receive three distinct choices.
+
+## Run and hand-in
 
 ```sh
 node serve.ts
 ```
 
-Open `http://localhost:8080/`. Static HTML and ES modules; no build, downloads, libraries, image assets, font files, or sound files. Art is drawn on canvas and sounds are synthesized with WebAudio. The game requests only its own files.
-
-## Hand-in
-
-`main.ts` remains the sole hand-in entrypoint. It copies `game/` and the four `screenshots/` images to the output directory and uses the unchanged kit library `vendor/makefun-game.ts` to write `dossier.json`. The MIT license and original three README badges are retained.
+Open `http://localhost:8080/`. Static HTML and ES modules; no build step, external requests, downloaded art, fonts, libraries or sound files. The game's art uses canvas and its audio uses WebAudio synthesis. `main.ts` is still the single Node 22 hand-in entrypoint, with the unchanged kit `vendor/makefun-game.ts`, original MIT license and all three README badges.
 
 ```sh
-MAKEFUN_OUTPUT_DIR=/tmp/voidstorm-output node main.ts
+MAKEFUN_OUTPUT_DIR=/tmp/voidstorm-v4-output node main.ts
 ```
 
-Use a fresh output directory. `serve.ts`, `shots.json`, and the developer scripts are development conveniences. Nothing under `review/` is handed in by `main.ts`.
+Use a fresh output directory. Only `game/`, `screenshots/` and the generated dossier enter the output. `review/` and developer scripts are excluded.
 
 ## Source
 
 | File | Job |
 |---|---|
-| `game/src/world.js` | Fixed-step ship, formations, projectiles, collisions, pickups, waves and scoring |
-| `game/src/rift.js` | Twin-reactor encounter, phase transition, locked laser warnings, core spiral and rewards |
-| `game/src/rift-render.js` | Carrier silhouette, reactor health, broken armour, core eye and laser telegraphs |
-| `game/src/storm.js` | Graze/kill charge, timed Rift Break and aimed bullet returns |
-| `game/src/overdrive.js` | Combo-powered five-way weapon |
-| `game/src/render.js` | Arena, sprites, HUD, title, pause, flight record and effects |
-| `game/src/input.js` | Keyboard and pointer input, one-shot actions |
-| `game/src/audio.js` | Original synthesized effects and music, unlocked by a user gesture |
+| `game/src/world.js` | Fixed-step movement, auto-fire, collisions, waves, pickups, scoring |
+| `game/src/rift.js`, `rift-render.js` | Giant carrier, two reactors, exposed core, warned locked lasers |
+| `game/src/refit.js`, `refit-render.js` | Six upgrade systems, three-card offers, persistent build and salvage bay |
+| `game/src/splitter.js`, `splitter-render.js` | Fracture behaviour, diverging seekers and twin-hull silhouettes |
+| `game/src/rewards.js`, `rewards-render.js` | Actual wave/bomb payments and readable banked-score banners |
+| `game/src/storm.js`, `overdrive.js` | Graze-powered piercing beam, returned shots and combo spread |
+| `game/src/render.js` | Arena, HUD, build chips, title, pause and final flight record |
+| `game/src/input.js`, `audio.js` | Same-frame keyboard/pointer controls and original synthesized sounds |
 | `game/src/config.js`, `random.js` | Tuning and seeded randomness |
-| `game/src/main.js` | Browser boot, screen transitions and fixed-step animation loop |
-| `game/src/shots.js` | Repeatable scenes reached with a mortal input pilot under the actual simulation |
+| `game/src/main.js` | Browser boot, fixed-step loop and screen transitions |
+| `game/src/shots.js` | Reproducible screenshots reached by a mortal pilot under real game rules |
 
-## Screenshots
+## Screenshots and checks
 
-All four are unedited 1280×720 Chromium renders, each under 256 KiB. The cover is active gameplay because it receives most of the contact sheet's space.
+Exactly four unedited 1280×720 JPEG browser screenshots, each under 256 KiB. `shots.json` records the seeds. The cover is the second Reaper fight with Rift Break, seven-way upgraded Overdrive, and a fully visible splitter. Supporting images show the earned upgrade choice, a banked wave-clear reward, and a genuine game over after two Reapers and two refits. These are independent seeded runs. The pilot never edits score, lives, health, charge, enemies or invulnerability; the end pilot stops dodging after 120 simulation seconds and dies through ordinary damage.
 
-| Image | Actual scene |
-|---|---|
-| `1-rift.jpg` | Wave 3 exposed core, 119 projectiles, Rift Break, ×8, score 148600 |
-| `2-swarm.jpg` | Wave 4, 24 enemies, 62 projectiles, ×8, two lives, score 226450 |
-| `3-reactors.jpg` | One shattered reactor, one live reactor, active laser column, escorts, score 106700 |
-| `4-end.jpg` | Real game over on wave 8, final score 793475, 318 kills, 15 grazes, two Reapers destroyed |
-
-The scenes use different seeded runs. The pilot selects an interesting frame; it never edits score, health, lives, enemies, charge, or invulnerability. The end run stops dodging after 120 simulation seconds and dies through ordinary damage. `review/contact-sheet.jpg` is a local preview only; it is not a submitted screenshot.
-
-From the workspace root, with the existing Playwright installation:
+From the workspace root:
 
 ```sh
-node entry-codex/shoot-codex.mjs
-node entry-codex/verify-game.mjs
+node entry-v4/verify-game.mjs
+node entry-v4/shoot-v4.mjs
 ```
 
-The capture script adapts `shoot-v2.mjs` without changing it. It also asserts live steering, Space bomb, click start/bomb, pause/resume, mute/unmute, zero external requests, and zero console errors.
+`shoot-v4.mjs` adapts the `shoot-codex.mjs` approach without editing the original script. The browser checks cover movement, bombs, pause, mute, restart, all refit input paths, console errors and external requests. `?shot=refit&seed=7&resume=1` resumes a genuinely reached refit scene for those input checks; screenshot capture itself remains frozen.
 
-## Verification and verdict
-
-See `CODEX_LOG.md` for the changes, screenshot assessment and exact verification results. Recommendation: **RESUBMIT**, after attaching the required recorded build sessions. The kit check has four passes and one expected failure, `transcripts_present`; the transcript gate has not been verified here. The kit offers no local judge grade, so this is a visual and gameplay assessment, not a promised rank.
-
-This directory does not contain a new submission. The operator must include the recorded v1/v2 build sessions and their required parent chain, plus this Codex session and the proper run record, when bundling. Do not substitute a handwritten transcript. The game files remain in the original hand-in layout for the operator's existing submission workflow.
+`CODEX_LOG.md` records the exact results, screenshot assessment, local kit check and recommendation. **RESUBMIT** is a recommendation for the operator, not a submission or measured new rank. The required genuine v1/v2/v3/v4 authoring logs, parent chain and run record still need to accompany any operator upload; the local check without them is expected to fail `transcripts_present`.
