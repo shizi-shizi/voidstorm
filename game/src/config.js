@@ -1,0 +1,68 @@
+// VOIDSTORM — tuning numbers and colours in one place.
+// The playfield is a fixed 1280x720 logical area; the renderer scales it to the
+// window, so no rule below depends on the screen size.
+export const FIELD = { width: 1280, height: 720 };
+
+/** The simulation's fixed step, in seconds: 60 updates a second. */
+export const STEP = 1 / 60;
+
+export const PLAYER = {
+  radius: 16,
+  speed: 520,
+  fireInterval: 0.16,
+  invulnerable: 2.0,
+  maxBombs: 3,
+};
+
+export const LIVES = 3;
+
+/** Enemy kinds: hp, radius, base score, speed, fire rate, colour. */
+export const ENEMIES = {
+  drifter: { hp: 1, radius: 20, score: 100, speed: 70, fire: 0, colour: '#ff5d8f' },
+  dart: { hp: 1, radius: 15, score: 150, speed: 190, fire: 0, colour: '#ff9f1c' },
+  weaver: { hp: 2, radius: 18, score: 250, speed: 110, fire: 1.6, colour: '#b388ff' },
+  bulwark: { hp: 6, radius: 30, score: 500, speed: 42, fire: 2.4, colour: '#ff5252' },
+  elite: { hp: 14, radius: 38, score: 1500, speed: 55, fire: 1.2, colour: '#ffd54f' },
+};
+
+export const BULLET = { playerSpeed: 760, enemySpeed: 260, radius: 5 };
+
+export const POWERUPS = {
+  spread: { label: 'SPREAD', colour: '#4fc3f7', seconds: 12 },
+  rapid: { label: 'RAPID', colour: '#69f0ae', seconds: 12 },
+  shield: { label: 'SHIELD', colour: '#40c4ff', seconds: 0 },
+  bomb: { label: '+BOMB', colour: '#ff8a65', seconds: 0 },
+  gem: { label: 'GEM +500', colour: '#ffd54f', seconds: 0 },
+};
+
+/** A wave is a spawn list built from its number: count grows, mix hardens. */
+export const WAVE = {
+  baseCount: 9,
+  perWave: 3,
+  spawnInterval: 0.5,
+  clearBonus: 100,
+};
+
+/** Combo: each kill within the window raises the multiplier, up to x8. */
+export const COMBO = { window: 3.0, max: 8 };
+
+/** How many entities can exist at once; pools are allocated once at boot. */
+export const POOL = { enemies: 48, bullets: 256, particles: 512, powerups: 24, stars: 170 };
+
+export const PALETTE = {
+  backdrop: '#070512',
+  nebulaA: '#1a0b2e',
+  nebulaB: '#0b1e3a',
+  grid: '#1c1440',
+  text: '#f2f6ff',
+  muted: '#9aa7c7',
+  accent: '#00e5ff',
+  accent2: '#ff2e88',
+  gold: '#ffd54f',
+  panel: 'rgba(10, 8, 28, 0.82)',
+};
+
+export const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
+
+/** Where the best score is kept between visits (this browser only). */
+export const BEST_KEY = 'voidstorm.best';
