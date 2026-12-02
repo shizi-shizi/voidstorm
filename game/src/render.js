@@ -4,6 +4,7 @@
 // wave number top-right, bombs and combo beside the score. The title screen
 // and the game-over screen are full-screen scenes, not DOM overlays.
 import { ENEMIES, FIELD, FONT, PALETTE } from './config.js';
+import { bossHealthFraction, bossName, overdriveActive } from './overdrive.js';
 
 export const SCREEN_TITLE = 0;
 export const SCREEN_PLAY = 1;
@@ -24,7 +25,7 @@ function drawShip(ctx, x, y, colour, scale, invuln) {
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(scale, scale);
-  if (invuln > 0 && Math.floor(invuln * 12) % 2 === 0) ctx.globalAlpha = 0.35;
+  if (invuln > 0 && invuln < 5 && Math.floor(invuln * 12) % 2 === 0) ctx.globalAlpha = 0.35;
   ctx.shadowColor = colour;
   ctx.shadowBlur = 16;
   ctx.fillStyle = colour;
@@ -63,6 +64,10 @@ function drawEnemy(ctx, enemy) {
     ctx.lineTo(-enemy.radius, -enemy.radius * 0.6);
     ctx.closePath();
     ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(0, 2, 4, 0, Math.PI * 2);
+    ctx.fill();
   } else if (enemy.name === 'dart') {
     ctx.beginPath();
     ctx.moveTo(0, enemy.radius + 4);
@@ -70,6 +75,10 @@ function drawEnemy(ctx, enemy) {
     ctx.lineTo(0, -enemy.radius * 0.4);
     ctx.lineTo(-enemy.radius, -enemy.radius);
     ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(0, 0, 3.5, 0, Math.PI * 2);
     ctx.fill();
   } else if (enemy.name === 'weaver') {
     ctx.beginPath();
@@ -111,6 +120,16 @@ function drawEnemy(ctx, enemy) {
       ctx.beginPath();
       ctx.arc(0, 0, enemy.radius + 6, enemy.age * 2, enemy.age * 2 + Math.PI * 1.5);
       ctx.stroke();
+      // Crown spikes: the flagship reads as a boss at a glance.
+      ctx.fillStyle = '#ffd54f';
+      for (let i = -1; i <= 1; i += 1) {
+        ctx.beginPath();
+        ctx.moveTo(i * 16 - 7, -enemy.radius + 4);
+        ctx.lineTo(i * 16, -enemy.radius - 14);
+        ctx.lineTo(i * 16 + 7, -enemy.radius + 4);
+        ctx.closePath();
+        ctx.fill();
+      }
     }
   }
   ctx.restore();
@@ -132,9 +151,23 @@ export function createRenderer(canvas) {
       ctx.fillStyle = g;
       ctx.fillRect(x - r, y - r, r * 2, r * 2);
     };
-    nebula(260, 150, 320, 'rgba(90, 20, 140, 0.35)');
-    nebula(1050, 520, 360, 'rgba(10, 60, 120, 0.35)');
-    nebula(900, 120, 220, 'rgba(255, 46, 136, 0.12)');
+    nebula(260, 150, 320, 'rgba(90, 20, 140, 0.5)');
+    nebula(1050, 520, 360, 'rgba(10, 60, 120, 0.5)');
+    nebula(900, 120, 220, 'rgba(255, 46, 136, 0.2)');
+    nebula(640, 620, 260, 'rgba(255, 159, 28, 0.1)');
+    // A ringed planet, top-right: the game's signature landmark.
+    ctx.save();
+    ctx.globalAlpha = 0.42;
+    ctx.fillStyle = '#3a2560';
+    ctx.beginPath();
+    ctx.arc(1080, 130, 48, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#ffd54f';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(1080, 130, 82, 18, -0.35, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
     // Parallax starfield.
     for (const star of state.stars) {
       const alpha = 0.35 + 0.65 * Math.abs(Math.sin(star.twinkle));
@@ -168,15 +201,42 @@ export function createRenderer(canvas) {
     // Score: big, top centre.
     ctx.textAlign = 'center';
     ctx.fillStyle = PALETTE.text;
-    ctx.font = `800 34px ${FONT}`;
-    ctx.fillText(String(state.score).padStart(6, '0'), FIELD.width / 2, 26);
+    ctx.font = `800 40px ${FONT}`;
+    ctx.fillText(String(state.score).padStart(6, '0'), FIELD.width / 2, 28);
     ctx.font = `600 13px ${FONT}`;
     ctx.fillStyle = PALETTE.muted;
-    ctx.fillText(`BEST ${Math.max(best, state.score)}`, FIELD.width / 2, 50);
+    ctx.fillText(`BEST ${Math.max(best, state.score)}`, FIELD.width / 2, 54);
     if (state.combo > 1) {
+      // Combo pill: gold when hot, and OVERDRIVE when maxed.
+      const overdrive = overdriveActive(state.combo);
+      const label = overdrive ? `COMBO x${state.combo} ★ OVERDRIVE` : `COMBO x${state.combo}`;
+      ctx.font = `800 19px ${FONT}`;
+      const w = ctx.measureText(label).width + 24;
+      const px = FIELD.width / 2 + 170;
+      ctx.fillStyle = overdrive ? '#ffd54f' : 'rgba(255, 213, 79, 0.22)';
+      roundRect(ctx, px, 12, w, 30, 15);
+      ctx.fill();
+      ctx.fillStyle = overdrive ? '#0a081c' : '#ffd54f';
+      ctx.textAlign = 'center';
+      ctx.fillText(label, px + w / 2, 28);
+      ctx.textAlign = 'center';
+    }
+    // Boss health bar: the flagship fight is visible in the HUD, not just
+    // in the swarm.
+    if (state.boss) {
+      const bw = 420;
+      const bx = FIELD.width / 2 - bw / 2;
+      const by = 84;
+      ctx.textAlign = 'center';
       ctx.fillStyle = '#ffd54f';
-      ctx.font = `800 18px ${FONT}`;
-      ctx.fillText(`COMBO x${state.combo}`, FIELD.width / 2 + 150, 26);
+      ctx.font = `800 14px ${FONT}`;
+      ctx.fillText(bossName(), FIELD.width / 2, by - 4);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+      roundRect(ctx, bx, by, bw, 12, 6);
+      ctx.fill();
+      ctx.fillStyle = '#ff5252';
+      roundRect(ctx, bx, by, bw * bossHealthFraction(state.boss), 12, 6);
+      ctx.fill();
     }
     // Wave: top-right corner.
     ctx.textAlign = 'right';
@@ -190,9 +250,9 @@ export function createRenderer(canvas) {
     ctx.textAlign = 'left';
   }
 
-  function drawEntities(state) {
-    // Power-ups.
-    for (const powerup of state.powerups) {
+  function drawEntities(state, showFloats = true, showPowerups = true) {
+    // Power-ups (not on game-over: one can land on the FINAL SCORE line).
+    for (const powerup of showPowerups ? state.powerups : []) {
       const def = { spread: '#4fc3f7', rapid: '#69f0ae', shield: '#40c4ff', bomb: '#ff8a65', gem: '#ffd54f' }[powerup.kind];
       ctx.save();
       ctx.translate(powerup.x, powerup.y);
@@ -214,13 +274,13 @@ export function createRenderer(canvas) {
     // Bullets: bright streaks along their travel, so fire reads at a glance.
     for (const bullet of state.bullets) {
       const len = Math.hypot(bullet.vx, bullet.vy) || 1;
-      const tx = bullet.x - (bullet.vx / len) * 14;
-      const ty = bullet.y - (bullet.vy / len) * 14;
+      const tx = bullet.x - (bullet.vx / len) * (bullet.overdrive ? 22 : 14);
+      const ty = bullet.y - (bullet.vy / len) * (bullet.overdrive ? 22 : 14);
       ctx.save();
-      ctx.strokeStyle = bullet.friendly ? '#aef7ff' : '#ff8a80';
-      ctx.shadowColor = bullet.friendly ? '#00e5ff' : '#ff5252';
-      ctx.shadowBlur = 10;
-      ctx.lineWidth = 4;
+      ctx.strokeStyle = bullet.overdrive ? '#ffd54f' : bullet.friendly ? '#aef7ff' : '#ff8a80';
+      ctx.shadowColor = bullet.overdrive ? '#ffd54f' : bullet.friendly ? '#00e5ff' : '#ff5252';
+      ctx.shadowBlur = 12;
+      ctx.lineWidth = bullet.overdrive ? 5 : 4;
       ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.moveTo(tx, ty);
@@ -246,16 +306,19 @@ export function createRenderer(canvas) {
       ctx.fillRect(particle.x - particle.size / 2, particle.y - particle.size / 2, particle.size, particle.size);
     }
     ctx.globalAlpha = 1;
-    // Floating score text.
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    for (const float of state.floats) {
-      ctx.globalAlpha = Math.max(0, float.life);
-      ctx.fillStyle = float.colour;
-      ctx.font = `800 17px ${FONT}`;
-      ctx.fillText(float.text, float.x, float.y);
+    // Floating score text (not on title / game-over: it would bleed
+    // through the panel and overlap the big words).
+    if (showFloats) {
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (const float of state.floats) {
+        ctx.globalAlpha = Math.max(0, float.life);
+        ctx.fillStyle = float.colour;
+        ctx.font = `800 20px ${FONT}`;
+        ctx.fillText(float.text, float.x, float.y);
+      }
+      ctx.globalAlpha = 1;
     }
-    ctx.globalAlpha = 1;
     // Wave banner.
     if (state.bannerTimer > 0) {
       ctx.globalAlpha = Math.min(1, state.bannerTimer);
@@ -269,9 +332,18 @@ export function createRenderer(canvas) {
 
   function drawTitle(state, best) {
     drawBackground(state, 0);
-    drawEntities(state);
-    ctx.fillStyle = 'rgba(7, 5, 18, 0.45)';
+    drawEntities(state, false);
+    ctx.fillStyle = 'rgba(7, 5, 18, 0.62)';
     ctx.fillRect(0, 0, FIELD.width, FIELD.height);
+    // Panel behind the title block: no enemy or floating label bleeds
+    // through the words on the cover.
+    ctx.fillStyle = 'rgba(10, 8, 28, 0.72)';
+    roundRect(ctx, FIELD.width / 2 - 480, 120, 960, 470, 18);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(0, 229, 255, 0.45)';
+    ctx.lineWidth = 2;
+    roundRect(ctx, FIELD.width / 2 - 480, 120, 960, 470, 18);
+    ctx.stroke();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.shadowColor = '#ff2e88';
@@ -287,11 +359,10 @@ export function createRenderer(canvas) {
     ctx.shadowBlur = 0;
     ctx.fillStyle = PALETTE.text;
     ctx.font = `600 20px ${FONT}`;
-    ctx.fillText('Blast the swarm. Chain kills for COMBO x8. Grab power-ups. Survive the waves.', FIELD.width / 2, 320);
+    ctx.fillText('Blast the swarm. Chain kills to OVERDRIVE x8. Sink the VOID REAPER flagship.', FIELD.width / 2, 320);
     ctx.fillStyle = '#ffd54f';
     ctx.font = `800 24px ${FONT}`;
-    const blink = Math.floor(Date.now() / 500) % 2 === 0;
-    if (blink) ctx.fillText('▶  PRESS SPACE OR CLICK TO START', FIELD.width / 2, 400);
+    ctx.fillText('▶  PRESS SPACE OR CLICK TO START', FIELD.width / 2, 400);
     ctx.fillStyle = PALETTE.muted;
     ctx.font = `600 17px ${FONT}`;
     ctx.fillText('MOVE  WASD / ARROWS / MOUSE      BOMB  SPACE-CLICK / B      PAUSE  P      MUTE  M', FIELD.width / 2, 462);
@@ -308,8 +379,8 @@ export function createRenderer(canvas) {
 
   function drawOver(state, best) {
     drawBackground(state, 0);
-    drawEntities(state);
-    ctx.fillStyle = 'rgba(7, 5, 18, 0.68)';
+    drawEntities(state, false, false);
+    ctx.fillStyle = 'rgba(7, 5, 18, 0.75)';
     ctx.fillRect(0, 0, FIELD.width, FIELD.height);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -334,9 +405,14 @@ export function createRenderer(canvas) {
     ctx.fillStyle = PALETTE.muted;
     ctx.font = `600 20px ${FONT}`;
     ctx.fillText(`WAVE REACHED  ${Math.max(1, state.wave)}      KILLS  ${state.kills}      GRAZES  ${state.grazes}      BEST  ${best}`, FIELD.width / 2, 440);
+    if (state.bossesDown > 0) {
+      ctx.fillStyle = '#ffd54f';
+      ctx.font = `800 20px ${FONT}`;
+      ctx.fillText(`FLAGSHIPS SUNK  ${state.bossesDown}`, FIELD.width / 2, 478);
+    }
     ctx.fillStyle = '#ffd54f';
     ctx.font = `800 22px ${FONT}`;
-    if (Math.floor(Date.now() / 500) % 2 === 0) ctx.fillText('▶  PRESS SPACE OR CLICK TO FLY AGAIN', FIELD.width / 2, 510);
+    ctx.fillText('▶  PRESS SPACE OR CLICK TO FLY AGAIN', FIELD.width / 2, 510);
   }
 
   function drawPaused() {

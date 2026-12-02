@@ -3,7 +3,8 @@
 // it reports events and the renderer and main.js play them.
 // Every random choice comes from the injected random function, so a seeded
 // world replays the same way.
-import { BULLET, COMBO, ENEMIES, FIELD, LIVES, PLAYER, POOL, POWERUPS, STEP, WAVE } from './config.js';
+import { BOSS, BULLET, COMBO, ENEMIES, FIELD, LIVES, PLAYER, POOL, POWERUPS, STEP, WAVE } from './config.js';
+import { fireAngles, fireIntervalScale, isBoss, overdriveActive } from './overdrive.js';
 import { randomInt, randomPick } from './random.js';
 
 export const EVENT_HIT = 1;
@@ -23,9 +24,9 @@ export function buildWaveList(wave, random) {
   for (let i = 0; i < count; i += 1) {
     const roll = random();
     let kind = 'drifter';
-    if (wave >= 2 && roll < 0.22) kind = 'dart';
-    else if (wave >= 3 && roll < 0.45) kind = 'weaver';
-    else if (wave >= 4 && roll < 0.58) kind = 'bulwark';
+    if (wave >= 2 && roll < 0.28) kind = 'dart';
+    else if (wave >= 3 && roll < 0.52) kind = 'weaver';
+    else if (wave >= 4 && roll < 0.66) kind = 'bulwark';
     list.push(kind);
   }
   if (wave % 5 === 0) list.push('elite');
@@ -60,6 +61,8 @@ export function createWorld(random, audio) {
     spawnTimer: 0,
     kills: 0,
     grazes: 0,
+    boss: null,
+    bossesDown: 0,
     time: 0,
     shake: 0,
     flash: 0,
@@ -88,15 +91,21 @@ export function createWorld(random, audio) {
     if (state.enemies.length >= POOL.enemies) return;
     const def = ENEMIES[kindName];
     const x = 50 + random() * (FIELD.width - 100);
-    state.enemies.push({
+    const enemy = {
       kind: KIND[kindName], name: kindName, x, y: -50, hp: def.hp, maxHp: def.hp,
       radius: def.radius, speed: def.speed * (0.9 + random() * 0.2), fireTimer: 1 + random() * 1.5,
       age: 0, phase: random() * Math.PI * 2, baseX: x, flash: 0, score: def.score,
-    });
+    };
+    state.enemies.push(enemy);
+    if (isBoss(enemy)) {
+      state.boss = enemy;
+      state.banner = `${BOSS.name} — ${BOSS.label}`;
+      state.bannerTimer = 2.0;
+    }
   }
 
   function dropPowerup(x, y) {
-    if (random() > 0.22 || state.powerups.length >= POOL.powerups) return;
+    if (random() > 0.30 || state.powerups.length >= POOL.powerups) return;
     const kind = randomPick(random, ['spread', 'rapid', 'shield', 'bomb', 'gem', 'gem']);
     state.powerups.push({ x, y, kind, vy: 90, age: 0 });
   }
@@ -110,7 +119,14 @@ export function createWorld(random, audio) {
     state.combo = Math.min(COMBO.max, state.combo + 1);
     state.comboTimer = COMBO.window;
     addFloat(enemy.x, enemy.y, `+${points}`, '#ffd54f');
-    spawnParticles(enemy.x, enemy.y, ENEMIES[enemy.name].colour, enemy.name === 'bulwark' || enemy.name === 'elite' ? 26 : 14, 260);
+    spawnParticles(enemy.x, enemy.y, ENEMIES[enemy.name].colour, enemy.name === 'bulwark' || enemy.name === 'elite' ? 40 : 20, 300);
+    if (isBoss(enemy)) {
+      state.bossesDown += 1;
+      state.boss = null;
+      state.banner = `${BOSS.name} DOWN  +${points}`;
+      state.bannerTimer = 2.2;
+      addFloat(enemy.x, enemy.y - 40, 'FLAGSHIP DOWN', '#ffd54f');
+    }
     dropPowerup(enemy.x, enemy.y);
     audio.explosion(enemy.name === 'bulwark' || enemy.name === 'elite');
   }
@@ -144,12 +160,13 @@ export function createWorld(random, audio) {
   function firePlayer() {
     const player = state.player;
     const spread = state.time < player.spreadUntil;
-    const angles = spread ? [-0.16, 0, 0.16] : [0];
+    const angles = fireAngles(state.combo, spread);
+    const overdrive = overdriveActive(state.combo);
     for (const angle of angles) {
       if (state.bullets.length >= POOL.bullets) return;
       state.bullets.push({
         x: player.x, y: player.y - 22, vx: Math.sin(angle) * BULLET.playerSpeed,
-        vy: -Math.cos(angle) * BULLET.playerSpeed, friendly: true, radius: BULLET.radius, grazed: true,
+        vy: -Math.cos(angle) * BULLET.playerSpeed, friendly: true, radius: BULLET.radius, grazed: true, overdrive,
       });
     }
     audio.shoot();
@@ -206,7 +223,7 @@ export function createWorld(random, audio) {
     }
     // Auto-fire.
     player.fireTimer -= dt;
-    const interval = (state.time < player.rapidUntil ? PLAYER.fireInterval * 0.55 : PLAYER.fireInterval);
+    const interval = (state.time < player.rapidUntil ? PLAYER.fireInterval * 0.55 : PLAYER.fireInterval) * fireIntervalScale(state.combo);
     if (player.fireTimer <= 0) {
       firePlayer();
       player.fireTimer = interval;
@@ -242,11 +259,17 @@ export function createWorld(random, audio) {
         }
       } else if (enemy.name === 'bulwark' || enemy.name === 'elite') {
         if (enemy.y < 130) enemy.y += enemy.speed * dt;
-        else enemy.x = enemy.baseX + Math.sin(enemy.age * 0.9 + enemy.phase) * 180;
+        else {
+          enemy.x = enemy.baseX + Math.sin(enemy.age * 0.9 + enemy.phase) * 180;
+          // No stalemate: after 8 s hovering, the armoured ship slowly
+          // descends, so a wave always ends — even if the player never
+          // lines up under it — and the next wave (and the boss) arrives.
+          if (enemy.age > 8) enemy.y += 25 * dt;
+        }
         enemy.fireTimer -= dt;
         if (enemy.fireTimer <= 0 && enemy.y > 0) {
           enemy.fireTimer = def.fire;
-          const shots = enemy.name === 'elite' ? 5 : 3;
+          const shots = enemy.name === 'elite' ? 7 : 3;
           for (let i = 0; i < shots; i += 1) {
             const spread = (i - (shots - 1) / 2) * 0.35;
             state.bullets.push({ x: enemy.x, y: enemy.y + enemy.radius, vx: Math.sin(spread) * BULLET.enemySpeed, vy: Math.cos(spread) * BULLET.enemySpeed, friendly: false, radius: BULLET.radius + 1, grazed: false });
@@ -300,7 +323,7 @@ export function createWorld(random, audio) {
         bullet.grazed = true;
         state.grazes += 1;
         state.score += 25;
-        addFloat(bullet.x, bullet.y, 'GRAZE +25', '#9aa7c7');
+        addFloat(bullet.x, bullet.y, 'GRAZE +25', '#69f0ae');
       }
     }
     state.enemies = state.enemies.filter((e) => !e.dead);
@@ -390,14 +413,16 @@ export function createWorld(random, audio) {
       state.wave = 0;
       state.kills = 0;
       state.grazes = 0;
+      state.boss = null;
+      state.bossesDown = 0;
       state.time = 0;
       state.shake = 0;
       state.flash = 0;
       state.banner = '';
       state.bannerTimer = 0;
       if (attract) {
-        state.wave = 1;
-        state.spawnQueue = buildWaveList(1, random);
+        state.wave = 3;
+        state.spawnQueue = buildWaveList(3, random);
         state.waveState = 'spawn';
       } else {
         startWave();
