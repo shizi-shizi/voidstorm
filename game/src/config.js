@@ -33,6 +33,8 @@ export const POWERUPS = {
   rapid: { label: 'RAPID', colour: '#69f0ae', seconds: 12 },
   shield: { label: 'SHIELD', colour: '#40c4ff', seconds: 0 },
   bomb: { label: '+BOMB', colour: '#ff8a65', seconds: 0 },
+  stasis: { label: 'STASIS · 5s SLOW FIELD', colour: '#8fd7ff', seconds: 5 },
+  flux: { label: 'FLUX · +60 RIFT CHARGE', colour: '#eab0ff', seconds: 0 },
   gem: { label: 'GEM +500', colour: '#ffd54f', seconds: 0 },
 };
 

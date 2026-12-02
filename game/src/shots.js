@@ -1,10 +1,11 @@
+import { hullFor, HULLS } from './hulls.js';
 // Browser screenshot scenes, reached by applying controls to the real game.
 // No spawned props, edited scores, extra lives or invulnerability. A seeded
 // pilot searches for a readable instant, then retains that simulation state.
 import { STEP } from './config.js';
 import { EVENT_OVER } from './world.js';
 import { SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE, SCREEN_REFIT } from './render.js';
-import { riftTargets } from './rift.js';
+import { bossTargets as riftTargets } from './bosses.js';
 
 export function autopilot(s, lookAhead = 220, chase = true) {
   const p=s.player;
@@ -24,7 +25,7 @@ export function autopilot(s, lookAhead = 220, chase = true) {
     for(const b of s.bullets){
       if(b.friendly||b.dead)continue;
       for(const t of [.12,.32,.6,.85]){
-        const nx=p.x+Math.max(-540*t,Math.min(540*t,x-p.x));
+        const nx=p.x+Math.max(-hullFor(s).speed*t,Math.min(hullFor(s).speed*t,x-p.x));
         const d=Math.hypot(nx-(b.x+b.vx*t),p.y-(b.y+b.vy*t));
         if(d<65)cost+=(65-d)*(t<.4?2:1);
       }
@@ -33,6 +34,9 @@ export function autopilot(s, lookAhead = 220, chase = true) {
       if(e.y>460){const d=Math.hypot(x-e.x,p.y-(e.y+e.speed*.4));if(d<e.radius+65)cost+=(e.radius+65-d)*4;}
     }
     for(const l of s.rift?.lasers||[]){if(l.age<2.6&&Math.abs(x-l.x)<l.width/2+32)cost+=500;}
+    for(const g of s.rift?.gates||[]){
+      if(g.age>.4&&g.age<2.45&&Math.abs(x-g.gapX)>g.gapWidth/2-30)cost+=400;
+    }
     if(offset===0)currentDanger=cost;
     if(cost<bestCost){bestCost=cost;bestX=x;}
   }
@@ -40,11 +44,11 @@ export function autopilot(s, lookAhead = 220, chase = true) {
     bomb:p.bombs>0&&p.invuln<=0&&((currentDanger>130&&bestCost>50)||(s.rift&&s.waveAge>18&&s.waveAge%12<STEP&&Math.abs(p.x-target)<150))};
 }
 
-export function stageShot(name, world) {
-  world.reset(false);
+export function stageShot(name, world, hull) {
+  world.reset(false, hull);
+  world.state.selectedHull = Math.max(0, HULLS.findIndex(h => h.id === world.state.hull));
   let bestState=null, bestQuality=-Infinity, ended=false;
-  if(!['play','power','core','refit','clear','end'].includes(name)){
-    for(let i=0;i<400;i++)world.step(STEP,autopilot(world.state));
+  if(!['play','power','core','citadel','refit','clear','end'].includes(name)){
     return {screen:SCREEN_TITLE,best:0};
   }
   for(let i=0;i<60*240;i++){
@@ -75,9 +79,18 @@ export function stageShot(name, world) {
         (e.y>355||Math.abs(e.x-s.rift.x)>350)&&!s.enemies.some(other=>other!==e&&Math.hypot(other.x-e.x,other.y-e.y)<85));
       quality=Math.min(hostile,100)*.9+inView*2+70+(s.combo===8?14:0)+clearSplitters.length*110+(s.refitsTaken>0?20:0);
     }
-    if(quality>bestQuality&&s.bannerTimer<.12&&s.flash<.05&&s.player.invuln<=0){bestQuality=quality;bestState=structuredClone(s);}
+    if(name==='citadel'&&s.rift?.kind==='citadel'&&s.rift.y>=240&&s.rift.hp>35&&s.rift.open&&s.player.stasisUntil>s.time&&s.stormTime>.6&&s.rift.gates.some(g=>g.age>1.4&&g.age<2.45)){
+      const gates=s.rift.gates.some(g=>g.age>.4&&g.age<2.45);
+      const cells=s.powerups.filter(p=>['stasis','flux'].includes(p.kind)&&p.y>360&&p.y<590&&Math.abs(p.x-s.player.x)>70);
+      quality=Math.min(hostile,90)*.9+inView*3+(s.stormTime>.5?65:0)+(gates?100:0)+cells.length*70+
+        (s.rift.open?25:0)+(s.player.stasisUntil>s.time?70:0)+(s.player.fluxUntil>s.time?50:0)+(s.lives===3?35:0);
+    }
+    if(name==='core'&&Number.isFinite(quality)){
+      quality+=s.powerups.filter(p=>['stasis','flux'].includes(p.kind)&&p.y>340&&p.y<590).length*70;
+    }
+    if(quality>bestQuality&&!(s.reward?.timer>0)&&s.bannerTimer<.12&&s.flash<.05&&s.player.invuln<=0){bestQuality=quality;bestState=structuredClone(s);}
     // Avoid searching repeat encounters once the first engine is dead.
-    if(s.wave>(name==='core'?6:name==='play'||name==='clear'?5:3)&&name!=='end')break;
+    if(s.wave>(name==='citadel'?6:name==='core'?3:name==='play'||name==='clear'?5:3)&&name!=='end')break;
   }
   if(name==='end')return {screen:ended?SCREEN_OVER:SCREEN_PLAY,best:world.state.score};
   if(!bestState)throw new Error(`No eligible ${name} scene for this seed`);

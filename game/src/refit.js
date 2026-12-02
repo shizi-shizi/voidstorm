@@ -1,3 +1,4 @@
+import { hullFor } from './hulls.js';
 // A Reaper's wreck buys one permanent refit. Combat freezes while choosing.
 // Six real upgrades, three offers per defeat; capped systems leave the pool.
 export const REFITS = {
@@ -30,7 +31,7 @@ export function chooseRefit(state, index) {
   const key = state.refit.options[index];
   state.upgrades[key]++;
   state.refitsTaken++;
-  if (key === 'aegis') state.player.shieldCells = state.upgrades.aegis;
+  if (key === 'aegis') state.player.shieldCells = state.upgrades.aegis + hullFor(state).shields;
   if (key === 'magazine') state.player.bombs = Math.min(bombCapacity(state), state.player.bombs + 2);
   if (key === 'repair') {
     if (state.lives < 3) state.lives++;

@@ -9,13 +9,14 @@
 import { BEST_KEY, FIELD, LIVES, STEP } from './config.js';
 import { createRandom } from './random.js';
 import { createWorld, EVENT_HIT, EVENT_OVER, EVENT_WAVE } from './world.js';
-import { ACTION_BOMB, ACTION_CONFIRM, ACTION_MUTE, ACTION_PAUSE, createInput } from './input.js';
+import { ACTION_BOMB, ACTION_CONFIRM, ACTION_MUTE, ACTION_PAUSE, ACTION_HANGAR, createInput } from './input.js';
 import { createAudio } from './audio.js';
 import { createRenderer, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
 import { autopilot, stageShot } from './shots.js';
 import { ACTION_CARD_LEFT, ACTION_CARD_RIGHT, ACTION_CARD_1, ACTION_CARD_2, ACTION_CARD_3, ACTION_POINTER } from './input.js';
 import { SCREEN_REFIT } from './render.js';
 import { refitAtPoint, REFITS } from './refit.js';
+import { HULLS, hullAtPoint } from './hulls.js';
 
 /** The longest frame the loop catches up on; a longer stall is dropped. */
 const MAX_FRAME = 0.25;
@@ -48,7 +49,7 @@ function saveBest(value) {
 }
 
 function runShot(name) {
-  const scene = stageShot(name, world);
+  const scene = stageShot(name, world, params.get('hull') || undefined);
   let painted = 0;
   function paint() {
     renderer.draw(world.state, scene.screen, scene.best);
@@ -56,7 +57,7 @@ function runShot(name) {
     if (painted < 2) requestAnimationFrame(paint);
     else {
       const s=world.state;
-      window.__shotInfo = {wave:s.wave,score:s.score,lives:s.lives,phase:s.rift?.phase,storm:s.stormTime,enemies:s.enemies.length,enemyKinds:s.enemies.map(e=>e.name),bullets:s.bullets.length,time:s.time,refit:s.refit,upgrades:s.upgrades,refitsTaken:s.refitsTaken,bossesDown:s.bossesDown,reward:s.reward,kills:s.kills,grazes:s.grazes,storms:s.storms,returned:s.returned,splits:s.splits,screen:scene.screen};
+      window.__shotInfo = {hull:s.hull,boss:s.rift?.kind==='citadel'?'citadel':s.rift?'reaper':null,pickups:s.powerups.map(p=>({kind:p.kind,x:p.x,y:p.y})),citadelsDown:s.citadelsDown,stasisTaken:s.stasisTaken,fluxTaken:s.fluxTaken,gate:s.rift?.gates,wave:s.wave,score:s.score,lives:s.lives,phase:s.rift?.phase,storm:s.stormTime,enemies:s.enemies.length,enemyKinds:s.enemies.map(e=>e.name),bullets:s.bullets.length,time:s.time,refit:s.refit,upgrades:s.upgrades,refitsTaken:s.refitsTaken,bossesDown:s.bossesDown,reward:s.reward,kills:s.kills,grazes:s.grazes,storms:s.storms,returned:s.returned,splits:s.splits,screen:scene.screen};
       window.__shotReady = true;
       // Developer capture can hand a legitimately reached scene back to live
       // controls, to verify selection, resuming, and restart in the browser.
@@ -81,11 +82,11 @@ function runGame(initialScene = null) {
   function startGame() {
     audio.unlock();
     audio.startMusic();
-    world.reset(false);
+    world.reset(false, HULLS[world.state.selectedHull].id);
     accumulator = 0;
     pendingBomb = false;
     screen = SCREEN_PLAY;
-    announce(`Playing. ${LIVES} lives. Wave 1.`);
+    announce(`Playing. ${LIVES} lives. Wave 1. ${HULLS[world.state.selectedHull].name} hull.`);
   }
 
   function endGame() {
@@ -119,6 +120,33 @@ function runGame(initialScene = null) {
     if (actions & ACTION_MUTE) {
       const muted = audio.toggleMute();
       announce(muted ? 'Muted.' : 'Sound on.');
+    }
+    if (screen === SCREEN_OVER && actions & ACTION_HANGAR) {
+      world.reset(true);
+      accumulator = 0; pendingBomb = false; screen = SCREEN_TITLE;
+      announce('Hangar. Choose hull 1, 2, or 3, then press Space to launch.');
+      return;
+    }
+    if (screen === SCREEN_TITLE) {
+      let selected = world.state.selectedHull;
+      if (actions & ACTION_CARD_LEFT) selected = (selected + 2) % 3;
+      if (actions & ACTION_CARD_RIGHT) selected = (selected + 1) % 3;
+      if (actions & ACTION_CARD_1) selected = 0;
+      if (actions & ACTION_CARD_2) selected = 1;
+      if (actions & ACTION_CARD_3) selected = 2;
+      if (actions & ACTION_POINTER) {
+        const p = readControl().pointer;
+        const card = p ? hullAtPoint(p.x, p.y) : -1;
+        if (card >= 0) {
+          world.state.selectedHull = card;
+          announce(`${HULLS[card].name} selected. ${HULLS[card].gain}. ${HULLS[card].cost}. Press Space to launch.`);
+          return;
+        }
+      }
+      if (selected !== world.state.selectedHull) {
+        world.state.selectedHull = selected;
+        announce(`${HULLS[selected].name} selected. ${HULLS[selected].gain}. ${HULLS[selected].cost}. Press Space to launch.`);
+      }
     }
     if (screen === SCREEN_REFIT) {
       const refit = world.state.refit;
@@ -177,7 +205,7 @@ function runGame(initialScene = null) {
     if (events & EVENT_OVER) endGame();
     else if (world.state.refit) {
       screen = SCREEN_REFIT; pendingBomb = false;
-      announce('Reaper destroyed. Choose one permanent upgrade: 1, 2, 3, or click a card.');
+      announce('Boss destroyed. Choose one permanent upgrade: 1, 2, 3, or click a card.');
     }
     else if (events & EVENT_HIT) announce(world.state.lives === 1 ? 'Hit. 1 life left.' : `Hit. ${world.state.lives} lives left.`);
     else if (events & EVENT_WAVE) {
@@ -213,7 +241,7 @@ function runGame(initialScene = null) {
   });
 
   if(!initialScene)world.reset(true);
-  announce(initialScene?.screen===SCREEN_REFIT?'Reaper destroyed. Choose one permanent upgrade: 1, 2, 3, or click a card.':'Voidstorm. Press Space or click to start.');
+  announce(initialScene?.screen===SCREEN_REFIT?'Boss destroyed. Choose one permanent upgrade: 1, 2, 3, or click a card.':'Voidstorm. Press Space or click to start.');
   requestAnimationFrame(frame);
 }
 

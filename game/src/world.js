@@ -6,11 +6,13 @@
 import { BULLET, COMBO, ENEMIES, FIELD, LIVES, PLAYER, POOL, POWERUPS, WAVE } from './config.js';
 import { fireAngles, fireIntervalScale, overdriveActive } from './overdrive.js';
 import { randomPick } from './random.js';
-import { createRift, stepRift, hitRift, riftTargets } from './rift.js';
+import { createBoss as createRift, stepBoss as stepRift, hitBoss as hitRift, bossTargets as riftTargets } from './bosses.js';
 import { STORM, chargeStorm, stepStorm } from './storm.js';
 import { bombCapacity, chooseRefit, emptyBuild, refitAngles } from './refit.js';
 import { fractureSplitter, stepSplitter } from './splitter.js';
 import { bankBombClear, bankWaveClear } from './rewards.js';
+import { hullFor, HULLS } from './hulls.js';
+import { applyPickup, DROP_KINDS, stasisActive } from './pickups.js';
 
 export const EVENT_HIT = 1;
 export const EVENT_OVER = 2;
@@ -47,7 +49,8 @@ export function buildWaveList(wave, random) {
 
 export function createWorld(random, audio) {
   const state = {
-    player: { x: FIELD.width / 2, y: FIELD.height - 90, invuln: 0, spreadUntil: 0, rapidUntil: 0, shield: false, shieldCells: 0, bombs: PLAYER.maxBombs, fireTimer: 0 },
+    hull: HULLS[0].id, selectedHull: 0, stasisTaken: 0, fluxTaken: 0,
+    player: { x: FIELD.width / 2, y: FIELD.height - 90, invuln: 0, spreadUntil: 0, rapidUntil: 0, stasisUntil: 0, fluxUntil: 0, shield: false, shieldCells: 0, bombs: PLAYER.maxBombs, fireTimer: 0 },
     enemies: [],
     bullets: [],
     particles: [],
@@ -68,7 +71,7 @@ export function createWorld(random, audio) {
     grazes: 0,
     rift: null, storm: 0, stormTime: 0, storms: 0, returned: 0, reactorsDown: 0,
     hitReason: '', damageTimer: 0, rings: [], beamTick: 0, waveAge: 0, formation: 0,
-    bossesDown: 0, upgrades: emptyBuild(), refit: null, refitsTaken: 0, lastRefit: null,
+    bossesDown: 0, citadelsDown: 0, upgrades: emptyBuild(), refit: null, refitsTaken: 0, lastRefit: null,
     pendingFragments: [], splits: 0, seekersDown: 0,
     reward: null, wavesCleared: 0, clearBonusTotal: 0, bombClears: 0, waveLifeLost: 0, waveStart: { lives: 3, grazes: 0 },
     time: 0,
@@ -112,7 +115,7 @@ export function createWorld(random, audio) {
 
   function dropPowerup(x, y) {
     if (random() > 0.30 || state.powerups.length >= POOL.powerups) return;
-    const kind = randomPick(random, ['spread', 'rapid', 'shield', 'bomb', 'gem', 'gem']);
+    const kind = randomPick(random, DROP_KINDS);
     state.powerups.push({ x, y, kind, vy: 90, age: 0 });
   }
 
@@ -217,20 +220,20 @@ export function createWorld(random, audio) {
     state.waveStart = { lives: state.lives, grazes: state.grazes };
     state.waveLifeLost = 0;
     state.player.bombs = Math.min(bombCapacity(state), state.player.bombs + 1);
-    state.player.shieldCells = state.upgrades.aegis;
+    state.player.shieldCells = state.upgrades.aegis + hullFor(state).shields;
     if (state.wave % 3 === 0) {
       state.rift = createRift(state.wave);
     }
     state.spawnQueue = buildWaveList(state.wave, random);
     state.waveState = 'intro';
     state.waveTimer = 1.6;
-    state.banner = state.rift ? 'RIFT REAPER · BREAK BOTH REACTORS' : `WAVE ${state.wave} · ${state.wave % 3 === 2 ? 'CROSSFIRE' : 'SWARM INBOUND'}`;
+    state.banner = state.rift ? (state.rift.kind === 'citadel' ? 'HEX CITADEL · TRACK THE APERTURE' : 'RIFT REAPER · BREAK BOTH REACTORS') : `WAVE ${state.wave} · ${state.wave % 3 === 2 ? 'CROSSFIRE' : 'SWARM INBOUND'}`;
     state.bannerTimer = 1.6;
   }
 
   function updatePlayer(dt, control) {
     const player = state.player;
-    const speed = PLAYER.speed;
+    const speed = hullFor(state).speed;
     let dx = control.dx;
     let dy = control.dy;
     if (dx === 0 && dy === 0 && control.pointer) {
@@ -254,7 +257,7 @@ export function createWorld(random, audio) {
     }
     // Auto-fire.
     player.fireTimer -= dt;
-    const interval = (state.time < player.rapidUntil ? PLAYER.fireInterval * 0.55 : PLAYER.fireInterval) * fireIntervalScale(state.combo) * Math.pow(.88, state.upgrades.rapid);
+    const interval = (state.time < player.rapidUntil ? PLAYER.fireInterval * 0.55 : PLAYER.fireInterval) * fireIntervalScale(state.combo) * Math.pow(.88, state.upgrades.rapid) * hullFor(state).fireScale;
     if (player.fireTimer <= 0) {
       firePlayer();
       player.fireTimer = interval;
@@ -326,8 +329,9 @@ export function createWorld(random, audio) {
   function updateBullets(dt) {
     const player = state.player;
     for (const bullet of state.bullets) {
-      bullet.x += bullet.vx * dt;
-      bullet.y += bullet.vy * dt;
+      const shotDt = !bullet.friendly && stasisActive(state) ? dt * .35 : dt;
+      bullet.x += bullet.vx * shotDt;
+      bullet.y += bullet.vy * shotDt;
       if (bullet.y < -20 || bullet.y > FIELD.height + 20 || bullet.x < -20 || bullet.x > FIELD.width + 20) bullet.dead = true;
     }
     // A piercing beam ticks independently of auto-fire.
@@ -403,11 +407,7 @@ export function createWorld(random, audio) {
       const dy = powerup.y - player.y;
       if (dx * dx + dy * dy < (PLAYER.radius + 16) * (PLAYER.radius + 16)) {
         powerup.dead = true;
-        if (powerup.kind === 'spread') player.spreadUntil = state.time + POWERUPS.spread.seconds;
-        else if (powerup.kind === 'rapid') player.rapidUntil = state.time + POWERUPS.rapid.seconds;
-        else if (powerup.kind === 'shield') player.shield = true;
-        else if (powerup.kind === 'bomb') player.bombs = Math.min(bombCapacity(state), player.bombs + 1);
-        else if (powerup.kind === 'gem') state.score += 500 * state.combo;
+        applyPickup(state, powerup.kind);
         addFloat(player.x, player.y - 34, POWERUPS[powerup.kind].label, POWERUPS[powerup.kind].colour);
         audio.powerup();
         state.pendingPowerup = true;
@@ -463,12 +463,14 @@ export function createWorld(random, audio) {
       return chosen;
     },
     /** Reset for a new game; `attract` runs the title-screen demo. */
-    reset(attract) {
+    reset(attract, hull = state.hull) {
+      state.hull = HULLS.some(h => h.id === hull) ? hull : HULLS[0].id;
       state.player.x = FIELD.width / 2;
       state.player.y = FIELD.height - 90;
       state.player.invuln = 0;
       state.player.spreadUntil = 0;
       state.player.rapidUntil = 0;
+      state.player.stasisUntil = 0; state.player.fluxUntil = 0; state.stasisTaken = 0; state.fluxTaken = 0;
       state.player.shield = false;
       state.player.shieldCells = 0;
       state.player.bombs = PLAYER.maxBombs;
@@ -488,7 +490,7 @@ export function createWorld(random, audio) {
       state.grazes = 0;
       state.rift = null; state.storm = 0; state.stormTime = 0; state.storms = 0; state.returned = 0; state.reactorsDown = 0;
       state.damageTimer = 0; state.hitReason = ''; state.rings = []; state.waveAge = 0; state.beamTick = 0; state.formation = 0; state.spawnTimer = 0;
-      state.bossesDown = 0;
+      state.bossesDown = 0; state.citadelsDown = 0;
       state.upgrades = emptyBuild(); state.refit = null; state.refitsTaken = 0; state.lastRefit = null;
       state.pendingFragments = []; state.splits = 0; state.seekersDown = 0;
       state.reward = null; state.wavesCleared = 0; state.clearBonusTotal = 0; state.bombClears = 0;
@@ -546,7 +548,7 @@ export function createWorld(random, audio) {
       if (state.rift && state.rift.y >= 220 && state.waveAge % 7 < dt && state.enemies.length < 8) {
         for (const kind of ['splitter','weaver','drifter','weaver']) spawnEnemy(kind);
       }
-      updateEnemies(dt);
+      updateEnemies(stasisActive(state) ? dt * .35 : dt);
       updateBullets(dt);
       updatePowerups(dt);
       updateParticles(dt);

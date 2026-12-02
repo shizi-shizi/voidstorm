@@ -31,7 +31,7 @@ export function drawRefit(ctx, s) {
   if (!s.refit) return;
   ctx.fillStyle = '#050d1be8'; ctx.fillRect(0, 86, 1280, 580);
   box(ctx, 78, 142, 1124, 474, '#0a1528f7', '#527589');
-  label(ctx, `REAPER ${String(s.bossesDown).padStart(2, '0')} DESTROYED  /  SALVAGE BAY`, 640, 171, 16, '#a5ffcf');
+  label(ctx, `BOSS ${String(s.bossesDown).padStart(2, '0')} DESTROYED  /  SALVAGE BAY`, 640, 171, 16, '#a5ffcf');
   label(ctx, 'CHOOSE YOUR UPGRADE', 640, 216, 49, '#f0fbff', 950);
   label(ctx, '6 REFIT SYSTEMS · PICK ONE · KEEP IT FOR THIS RUN', 640, 253, 16, '#9fb6cf');
   const c = REFIT_CARDS;
